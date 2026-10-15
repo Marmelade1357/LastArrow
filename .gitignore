@@ -1,0 +1,21 @@
+# Unreal Engine: erzeugte Ordner
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+*.sln
+.vs/
+.idea/
+
+# Lokales: Werkzeuge, Rohdaten, Videos
+.claude/
+.superpowers/
+.mcp.json
+Export/
+Tripo3d/
+DuckDefense.png
