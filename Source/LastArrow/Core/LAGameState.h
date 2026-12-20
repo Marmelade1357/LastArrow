@@ -62,6 +62,10 @@ public:
 	void SetKillGoldScale(float Scale) { if (HasAuthority()) { KillGoldScale = Scale; } }
 	void AddKill() { if (HasAuthority()) { ++RunKills; } }
 	void SetShopReserve(int32 Reserve) { if (HasAuthority()) { ShopReserve = Reserve; } }
+	/** Stufen der Goldsenken im Turmkommando (Herz ausbauen, Tore verstärken). */
+	UFUNCTION(BlueprintPure, Category = "Run") int32 GetHeartLevel() const { return HeartLevel; }
+	UFUNCTION(BlueprintPure, Category = "Run") int32 GetGateLevel() const { return GateLevel; }
+	void SetCastleLevels(int32 InHeart, int32 InGate) { if (HasAuthority()) { HeartLevel = InHeart; GateLevel = InGate; } }
 	void SetOffers(const TArray<FLAOffer>& NewOffers);
 	void MarkShopSold(int32 Index);
 	void SetShieldOpen(bool bOpen);
@@ -97,6 +101,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_RunState) int32 StepCount = 0;
 	UPROPERTY(Replicated) int32 EnemiesRemaining = 0;
 	UPROPERTY(Replicated) int32 ShopReserve = 0;
+	UPROPERTY(Replicated) int32 HeartLevel = 0;
+	UPROPERTY(Replicated) int32 GateLevel = 0;
 	UPROPERTY(Replicated) int32 RunKills = 0;
 	UPROPERTY(Replicated) float KillGoldScale = 1.f;
 	UPROPERTY(ReplicatedUsing = OnRep_RunState) FString StepTitle;

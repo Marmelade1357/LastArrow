@@ -7,6 +7,20 @@
 namespace LARun
 {
 	// ------------------------------------------------------------------------------------------
+	// Goldsenken im Turmkommando (Architektur 8.37): Herz heilen, Herz ausbauen, Tore verstärken. Preise wachsen mit jeder Stufe.
+	// ------------------------------------------------------------------------------------------
+	constexpr int32 HeartHealCost = 120;
+	constexpr float HeartHealAmount = 60.f;
+	constexpr float HeartUpgradeAmount = 25.f;   // mehr Höchstleben je Stufe (der Zuwachs wird sofort aufgefüllt)
+	constexpr float GateUpgradeStep = 0.25f;     // mehr Torleben je Stufe, in Anteilen des Grundwerts
+	constexpr int32 MaxHeartLevel = 20;
+	constexpr int32 MaxGateLevel = 12;
+	inline int32 RoundPrice(float Value) { return FMath::Max(10, FMath::RoundToInt(Value / 10.f) * 10); }
+	inline int32 HeartUpgradeCost(int32 Level) { return RoundPrice(150.f * FMath::Pow(1.3f, float(FMath::Max(Level, 0)))); }
+	inline int32 GateUpgradeCost(int32 Level) { return RoundPrice(200.f * FMath::Pow(1.35f, float(FMath::Max(Level, 0)))); }
+	inline float GateHealthFactor(int32 Level) { return 1.f + GateUpgradeStep * float(FMath::Max(Level, 0)); }
+
+	// ------------------------------------------------------------------------------------------
 	// Wellenplan
 	// ------------------------------------------------------------------------------------------
 

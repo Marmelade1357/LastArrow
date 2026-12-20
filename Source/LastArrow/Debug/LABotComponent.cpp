@@ -1,4 +1,8 @@
 #include "Debug/LABotComponent.h"
+#include "Castle/LADefenseStructure.h"
+#include "Combat/LAHealthComponent.h"
+#include "Run/LARunDirector.h"
+#include "LastArrow.h"
 #include "Arrows/LAArrowDefinition.h"
 #include "Castle/LATreasureVault.h"
 #include "Core/LAGameState.h"
@@ -131,10 +135,34 @@ void ULABotComponent::ManageTowers(float DeltaTime)
 	}
 	TowerTimer = 1.5f;
 	const ALAGameState* State = GetWorld()->GetGameState<ALAGameState>();
-	const ALATreasureVault* Vault = State ? State->GetVault() : nullptr;
+	ALATreasureVault* Vault = State ? const_cast<ALATreasureVault*>(State->GetVault()) : nullptr;
 	if (!Vault)
 	{
 		return;
+	}
+	// Tore zuerst: zerstörte oder stark beschädigte Tore sofort reparieren (wie ein Spieler mit Turmfenster); -LABotNoRepair schaltet das ab
+	static const bool bNoRepair = FParse::Param(FCommandLine::Get(), TEXT("LABotNoRepair"));
+	if (!bNoRepair)
+	{
+		ALADefenseStructure* Worst = nullptr;
+		for (TActorIterator<ALADefenseStructure> It(GetWorld()); It; ++It)
+		{
+			const int32 Cost = It->GetRepairCost();
+			if (Cost <= 0 || (!It->IsDestroyed() && It->GetHealth()->GetHealthPercent() > 0.6f))
+			{
+				continue;
+			}
+			if (!Worst || (It->IsDestroyed() && !Worst->IsDestroyed()))
+			{
+				Worst = *It;
+			}
+		}
+		if (Worst && Vault->GetGold() >= Worst->GetRepairCost() + 20 && Vault->SpendGold(Worst->GetRepairCost(), 0))
+		{
+			Worst->Repair();
+			UE_LOG(LogLastArrow, Display, TEXT("BALANCE Bot repariert ein Tor"));
+			return;
+		}
 	}
 	// Leere Plaetze zuerst, naechster zum Burgtor in der Mitte vor
 	ALATowerSite* Empty = nullptr;
@@ -171,6 +199,20 @@ void ULABotComponent::ManageTowers(float DeltaTime)
 		if (Count == 0)
 		{
 			bNextRapid = !bNextRapid;
+			// Türme sind ausgebaut: das übrige Gold geht in die Burg (Herz heilen, Herz ausbauen, Tore verstärken)
+			for (TActorIterator<ALARunDirector> DirIt(GetWorld()); DirIt; ++DirIt)
+			{
+				const uint8 Order[] = { uint8(Vault->GetHeartPercent() < 0.7f ? 0 : 2), 1, 2, 0 };
+				for (const uint8 Kind : Order)
+				{
+					if (Vault->GetGold() >= 120 + 20 && DirIt->BuyCastleUpgrade(Kind))
+					{
+						UE_LOG(LogLastArrow, Display, TEXT("BALANCE Bot baut die Burg aus (Art %d)"), int32(Kind));
+						break;
+					}
+				}
+				break;
+			}
 			return;
 		}
 		if (Vault->GetGold() >= Cost + 20)

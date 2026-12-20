@@ -1,4 +1,5 @@
 #include "UI/LATowerCommandWidget.h"
+#include "Run/LARunMath.h"
 #include "UI/LAUiInput.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Castle/LATreasureVault.h"
@@ -135,6 +136,11 @@ int32 ULATowerCommandWidget::MakeSignature() const
 		Hash = Hash * 31 + Gate->GetRepairCost();
 	}
 	const ALAGameState* State = GetWorld() ? GetWorld()->GetGameState<ALAGameState>() : nullptr;
+	if (State)
+	{
+		Hash = Hash * 31 + State->GetHeartLevel() * 64 + State->GetGateLevel();
+		Hash = Hash * 31 + (State->GetVault() ? FMath::RoundToInt(State->GetVault()->GetHeart()) : 0);
+	}
 	return Hash * 7 + (State && State->GetVault() ? State->GetVault()->GetGold() : 0);
 }
 
@@ -274,6 +280,54 @@ void ULATowerCommandWidget::BuildContent()
 					]
 				]
 			];
+		}
+	}
+
+	// Goldsenken für spätere Kapitel: Herz heilen, Herz ausbauen, Tore verstärken (Preise wachsen mit jeder Stufe)
+	{
+		const ALAGameState* SinkState = GetWorld() ? GetWorld()->GetGameState<ALAGameState>() : nullptr;
+		const ALATreasureVault* SinkVault = SinkState ? SinkState->GetVault() : nullptr;
+		if (SinkState && SinkVault)
+		{
+			Gates->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 4.f)[ SNew(STextBlock).Text(FText::FromString(TEXT("BURG AUSBAUEN"))).Font(Font(16, true)).ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.3f)) ];
+			struct FSink { uint8 Kind; FString Label; int32 Cost; bool bAvailable; };
+			const int32 HeartLevel = SinkState->GetHeartLevel();
+			const int32 GateLevel = SinkState->GetGateLevel();
+			const bool bHurt = SinkVault->GetHeart() < SinkVault->GetMaxHeart() - 0.5f;
+			const FSink Sinks[] = {
+				{ 0, FString::Printf(TEXT("Herz heilen (+%.0f)  %.0f/%.0f"), LARun::HeartHealAmount, SinkVault->GetHeart(), SinkVault->GetMaxHeart()), LARun::HeartHealCost, bHurt },
+				{ 1, FString::Printf(TEXT("Herz ausbauen  Stufe %d  (+%.0f max)"), HeartLevel, LARun::HeartUpgradeAmount), LARun::HeartUpgradeCost(HeartLevel), HeartLevel < LARun::MaxHeartLevel },
+				{ 2, FString::Printf(TEXT("Tore verstärken  Stufe %d  (+%d %% Leben)"), GateLevel, FMath::RoundToInt(LARun::GateUpgradeStep * 100.f)), LARun::GateUpgradeCost(GateLevel), GateLevel < LARun::MaxGateLevel },
+			};
+			for (const FSink& Sink : Sinks)
+			{
+				const bool bOk = Sink.bAvailable && Gold >= Sink.Cost;
+				const uint8 Kind = Sink.Kind;
+				Gates->AddSlot().AutoHeight().Padding(0.f, 2.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ SNew(STextBlock).Text(FText::FromString(Sink.Label)).Font(Font(13, true)).ColorAndOpacity(FLinearColor::White) ]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(8.f, 0.f, 0.f, 0.f)
+					[
+						SNew(SButton)
+						.ButtonStyle(&MarkerStyle())
+						.ButtonColorAndOpacity(bOk ? FLinearColor(0.3f, 0.6f, 0.35f) : FLinearColor(0.3f, 0.3f, 0.32f))
+						.ContentPadding(FMargin(8.f, 3.f))
+						.IsEnabled(bOk)
+						.OnClicked_Lambda([this, Kind]()
+						{
+							if (ALAPlayerCharacter* P = Cast<ALAPlayerCharacter>(GetOwningPlayerPawn()))
+							{
+								P->Server_CastleUpgrade(Kind);
+							}
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock).Text(FText::FromString(Sink.bAvailable ? FString::Printf(TEXT("%d Gold"), Sink.Cost) : FString(TEXT("-")))).Font(Font(12, true)).ColorAndOpacity(FLinearColor::White)
+						]
+					]
+				];
+			}
 		}
 	}
 

@@ -50,6 +50,11 @@ public:
 	/** Nur Server. Waffenhändler am Stand: Waffe aus dem Sortiment kaufen (ReplaceSlot: welche Waffe ersetzt wird, wenn alle Plätze belegt sind), ausbauen, verkaufen. */
 	bool WeaponBuy(AActor* Buyer, int32 CatalogIndex, int32 ReplaceSlot = INDEX_NONE);
 	bool WeaponUpgrade(AActor* Buyer, int32 Slot);
+	/** Nur Server. Goldsenken im Turmkommando: Kind 0 Herz heilen, 1 Herz ausbauen, 2 Tore verstärken. */
+	bool BuyCastleUpgrade(uint8 Kind);
+	/** Lebenspunkte eines Tores heute: Grundwert aus der Balancing-Tabelle mal die Torstufe. */
+	float GetGateMaxHealth() const;
+	void ApplyGateLevel();
 	bool WeaponSell(AActor* Seller, int32 Slot);
 	/** Verkaufspreis einer Waffe: die Hälfte von dem, was sie samt Ausbau gekostet hat. */
 	int32 GetWeaponSellPrice(const class ULAArrowDefinition* Weapon, int32 Level) const;
@@ -165,6 +170,7 @@ private:
 	bool bEndless = false;
 	/** Gebiet, in dem der Lauf begann, und die Pläne der Gebiete (nur im echten Spiel gefüllt): nach jedem Boss wechselt das Gebiet. */
 	ELAArea StartArea = ELAArea::Forest;
+	float GateBaseHealth = 0.f;   // Grundwert ohne Verstärkung (aus der Balancing-Tabelle oder dem ersten Tor)
 	UPROPERTY(Transient) TMap<ELAArea, TObjectPtr<ULARunPlan>> AreaPlans;
 	/** Erster Schritt jedes Kapitels im Plan (Index = Kapitel, 0 = erstes). */
 	TArray<int32> ChapterFirst;

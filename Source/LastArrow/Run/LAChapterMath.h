@@ -19,6 +19,8 @@ namespace LAChapter
 		const int32 Early = FMath::Min(C, 3);
 		return FMath::Pow(1.45f, float(Early)) * FMath::Pow(1.2f, float(C - Early));
 	}
+	/** Bosse wachsen langsamer als der Rest (Exponent 0,6): sonst ist der Boss von Kapitel 2 ein Wall (Architektur 8.37). */
+	inline float BossHealthFactor(int32 Chapter) { return FMath::Pow(HealthFactor(Chapter), 0.6f); }
 	inline float GoldFactor(int32 Chapter) { return FMath::Pow(1.22f, float(FMath::Max(Chapter, 0))); }
 	inline int32 ScaleCount(int32 Count, int32 Chapter) { return FMath::Max(1, FMath::CeilToInt(float(Count) * (1.f + 0.6f * float(FMath::Max(Chapter, 0))))); }
 	inline int32 MaxAliveFor(int32 BaseMaxAlive, int32 Chapter) { return BaseMaxAlive + 9 * FMath::Max(Chapter, 0); }
@@ -48,7 +50,7 @@ namespace LAChapter
 			const bool bFight = Step.Type == ELARunStepType::Wave || Step.Type == ELARunStepType::Elite || Step.Type == ELARunStepType::Boss;
 			if (bFight)
 			{
-				Step.HealthMultiplier = Source.HealthMultiplier * HealthFactor(Chapter);
+				Step.HealthMultiplier = Source.HealthMultiplier * (Step.Type == ELARunStepType::Boss ? BossHealthFactor(Chapter) : HealthFactor(Chapter));
 				Step.BonusGold = FMath::RoundToInt(float(Source.BonusGold) * GoldFactor(Chapter));
 				for (FLAWaveGroup& Group : Step.Groups)
 				{

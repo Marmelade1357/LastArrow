@@ -1050,6 +1050,15 @@ void ALAPlayerCharacter::Server_RepairGate_Implementation(ALADefenseStructure* G
 	Gate->Repair();
 }
 
+void ALAPlayerCharacter::Server_CastleUpgrade_Implementation(uint8 Kind)
+{
+	for (TActorIterator<ALARunDirector> It(GetWorld()); It; ++It)
+	{
+		It->BuyCastleUpgrade(Kind);
+		return;
+	}
+}
+
 void ALAPlayerCharacter::LAGateTest(int32 Number, float Percent)
 {
 	Server_GateDev(Number, Percent, false);

@@ -91,6 +91,8 @@ public:
 	UFUNCTION(Server, Reliable) void Server_Unstuck();
 	/** Turmkommando: ein Tor gegen Gold reparieren oder wieder aufbauen. */
 	UFUNCTION(Server, Reliable) void Server_RepairGate(class ALADefenseStructure* Gate);
+	/** Goldsenken im Turmkommando: 0 Herz heilen, 1 Herz ausbauen, 2 Tore verstärken. */
+	UFUNCTION(Server, Reliable) void Server_CastleUpgrade(uint8 Kind);
 	UFUNCTION(Server, Reliable) void Server_ResumeRun();
 	/** Antwort an den Spieler: Text für die Meldung im Pausenmenü. */
 	UFUNCTION(Client, Reliable) void Client_RunSaved(bool bOk, const FString& Summary);

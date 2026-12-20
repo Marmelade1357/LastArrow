@@ -30,6 +30,8 @@ void ALAGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ALAGameState, StepCount);
 	DOREPLIFETIME(ALAGameState, EnemiesRemaining);
 	DOREPLIFETIME(ALAGameState, ShopReserve);
+	DOREPLIFETIME(ALAGameState, HeartLevel);
+	DOREPLIFETIME(ALAGameState, GateLevel);
 	DOREPLIFETIME(ALAGameState, RunKills);
 	DOREPLIFETIME(ALAGameState, KillGoldScale);
 	DOREPLIFETIME(ALAGameState, StepTitle);

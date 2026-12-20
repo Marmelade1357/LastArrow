@@ -174,6 +174,11 @@ void ALARunDirector::StartRun(ULARunPlan* InPlan, ULALootPool* InPool, bool bInE
 	Stage = 0;
 	Chapter = 0;
 	ChapterFirst = { 0 };
+	GateBaseHealth = 0.f;
+	if (ALAGameState* LevelState = GetWorld()->GetGameState<ALAGameState>())
+	{
+		LevelState->SetCastleLevels(0, 0);
+	}
 	Pool = InPool;
 	bStarted = true;
 
@@ -313,6 +318,19 @@ void ALARunDirector::StartRun(ULARunPlan* InPlan, ULALootPool* InPool, bool bInE
 	{
 		StepIndex = FMath::Clamp(StartStep, 0, Plan->Steps.Num() - 1) - 1;   // Entwicklung: mitten im Plan einsteigen
 	}
+	// -LAStartChapter=N steigt im Kapitel N ein (Burg, Gebiet und Pläne wie nach N-1 Bossen), -LAStartGold=G gibt Gold dazu (Balancing-Läufe des Bots)
+	int32 StartChapter = 0;
+	int32 StartGold = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("LAStartGold="), StartGold);
+	if (StartGold > 0 && Vault)
+	{
+		Vault->AddGold(StartGold);
+	}
+	if (FParse::Value(FCommandLine::Get(), TEXT("LAStartChapter="), StartChapter) && StartChapter > 1 && bEndless)
+	{
+		JumpToChapter(StartChapter);
+		return;
+	}
 #endif
 	AdvanceStep();
 }
@@ -382,7 +400,7 @@ void ALARunDirector::ExpandCastle(int32 NewStage)
 				Gate->SetActorScale3D(FVector(1.f, 0.8333f, 0.8f));
 				if (BalanceData)
 				{
-					Gate->GetHealth()->SetMaxHealth(BalanceData->GateHealth, true);
+					Gate->GetHealth()->SetMaxHealth(GetGateMaxHealth(), true);
 				}
 			}
 			ALAEnemyLane* Lane = GetWorld()->SpawnActor<ALAEnemyLane>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
@@ -971,14 +989,16 @@ void ALARunDirector::LogBalance(const TCHAR* What) const
 		return;
 	}
 	int32 GatesUp = 0;
+	int32 GatesAll = 0;
 	for (TActorIterator<ALADefenseStructure> It(GetWorld()); It; ++It)
 	{
 		GatesUp += It->IsDestroyed() ? 0 : 1;
+		++GatesAll;
 	}
 	const ALAGameState* State = GetWorld()->GetGameState<ALAGameState>();
-	UE_LOG(LogLastArrow, Display, TEXT("BALANCE %s | Schritt %d (%s) | Dauer %.0f s | Herz %.0f/%.0f | Gold %d | Abschuesse %d | Tore %d/3"),
+	UE_LOG(LogLastArrow, Display, TEXT("BALANCE %s | Schritt %d (%s) | Dauer %.0f s | Herz %.0f/%.0f | Gold %d | Abschuesse %d | Tore %d/%d"),
 		What, StepIndex, *Plan->Steps[StepIndex].Title.ToString(), GetWorld()->GetTimeSeconds() - StepStartTime,
-		Vault->GetHeart(), Vault->GetMaxHeart(), Vault->GetGold(), State ? State->GetRunKills() : 0, GatesUp);
+		Vault->GetHeart(), Vault->GetMaxHeart(), Vault->GetGold(), State ? State->GetRunKills() : 0, GatesUp, GatesAll);
 #endif
 }
 
@@ -1152,7 +1172,8 @@ void ALARunDirector::SyncHeartAndMines()
 		return;
 	}
 	// Maximum des Herzens aus Basis, Meta-Upgrades und Run-Upgrades; der Zuwachs wird sofort aufgefüllt
-	Vault->SetMaxHeart(Loadout->ResolveGlobal(ELAStat::MaxHealth, Vault->GetBaseHeart()), true);
+	const ALAGameState* HeartState = GetWorld()->GetGameState<ALAGameState>();
+	Vault->SetMaxHeart(Loadout->ResolveGlobal(ELAStat::MaxHealth, Vault->GetBaseHeart()) + LARun::HeartUpgradeAmount * float(HeartState ? HeartState->GetHeartLevel() : 0), true);
 
 	// Goldminen: je Stufe des Goldminen-Upgrades ein Gebäude auf einem freien Bauplatz
 	const int32 Want = FMath::Min(Loadout->GetStacksForFlag(TEXT("GoldMine")), 3);   // drei Bauplaetze (LALayout::MineSite)
@@ -1677,6 +1698,77 @@ bool ALARunDirector::WeaponBuy(AActor* Buyer, int32 CatalogIndex, int32 ReplaceS
 		Loadout->GiveArrow(Weapon);
 	}
 	return true;
+}
+
+float ALARunDirector::GetGateMaxHealth() const
+{
+	const ALAGameState* State = GetWorld() ? GetWorld()->GetGameState<ALAGameState>() : nullptr;
+	const float Base = BalanceData ? BalanceData->GateHealth : GateBaseHealth;
+	return Base * LARun::GateHealthFactor(State ? State->GetGateLevel() : 0);
+}
+
+void ALARunDirector::ApplyGateLevel()
+{
+	if (!BalanceData && GateBaseHealth <= 0.f)
+	{
+		for (TActorIterator<ALADefenseStructure> It(GetWorld()); It; ++It)
+		{
+			GateBaseHealth = It->GetHealth()->GetMaxHealth();
+			break;
+		}
+	}
+	const float Max = GetGateMaxHealth();
+	if (Max <= 0.f)
+	{
+		return;
+	}
+	for (TActorIterator<ALADefenseStructure> It(GetWorld()); It; ++It)
+	{
+		It->GetHealth()->SetMaxHealth(Max, true);
+	}
+}
+
+bool ALARunDirector::BuyCastleUpgrade(uint8 Kind)
+{
+	ALAGameState* State = GetWorld() ? GetWorld()->GetGameState<ALAGameState>() : nullptr;
+	if (!HasAuthority() || !bStarted || !Vault || !State || Phase == ELARunPhase::Failed || Phase == ELARunPhase::AreaComplete)
+	{
+		return false;
+	}
+	switch (Kind)
+	{
+	case 0:   // Herz heilen
+		if (Vault->GetHeart() >= Vault->GetMaxHeart() - 0.5f || !Vault->SpendGold(LARun::HeartHealCost, 0))
+		{
+			return false;
+		}
+		Vault->HealHeart(LARun::HeartHealAmount);
+		return true;
+	case 1:   // Herz ausbauen
+	{
+		const int32 Level = State->GetHeartLevel();
+		if (Level >= LARun::MaxHeartLevel || !Vault->SpendGold(LARun::HeartUpgradeCost(Level), 0))
+		{
+			return false;
+		}
+		State->SetCastleLevels(Level + 1, State->GetGateLevel());
+		Vault->SetMaxHeart(Vault->GetMaxHeart() + LARun::HeartUpgradeAmount, true);   // spätere Neuberechnungen (SyncHeartAndMines) rechnen die Stufe mit
+		return true;
+	}
+	case 2:   // Tore verstärken
+	{
+		const int32 Level = State->GetGateLevel();
+		if (Level >= LARun::MaxGateLevel || !Vault->SpendGold(LARun::GateUpgradeCost(Level), 0))
+		{
+			return false;
+		}
+		State->SetCastleLevels(State->GetHeartLevel(), Level + 1);
+		ApplyGateLevel();
+		return true;
+	}
+	default:
+		return false;
+	}
 }
 
 bool ALARunDirector::WeaponUpgrade(AActor* Buyer, int32 Slot)
