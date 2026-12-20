@@ -46,6 +46,17 @@ namespace LAWeatherMath
 			Look.LightScale *= 0.82f;
 			Look.GreenBlend = 1.f;
 		}
+		else if (Area == ELAArea::Frost)
+		{
+			Look.FogScale = FMath::Max(Look.FogScale, 2.5f);
+			Look.GrayBlend = FMath::Max(Look.GrayBlend, 0.75f);   // kühles, blasses Licht
+		}
+		else if (Area == ELAArea::Ember)
+		{
+			Look.FogScale = FMath::Max(Look.FogScale, 5.f);       // Aschedunst
+			Look.LightScale *= 0.85f;
+			Look.WarmBlend = FMath::Max(Look.WarmBlend, 0.8f);    // rotes Glutlicht
+		}
 		return Look;
 	}
 }

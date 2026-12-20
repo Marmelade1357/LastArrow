@@ -76,4 +76,7 @@ private:
 	int32 PendingOffer = INDEX_NONE;
 	bool bAwarded = false;
 	int32 LastAward = 0;
+	bool bNewRecord = false;
+	int32 PreviousBestChapter = 0;
+	int32 PreviousBestWaves = 0;
 };

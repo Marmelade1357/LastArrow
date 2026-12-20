@@ -53,29 +53,55 @@ enum class ELAArea : uint8
 {
 	Forest,   // Verzauberter Wald
 	Swamp,    // Nebelsumpf
+	Frost,    // Frostland (nur im Endlos-Lauf nach dem zweiten Boss)
+	Ember,    // Aschland
 	Count UMETA(Hidden)
 };
 
 namespace LAArea
 {
+	/** So viele Gebiete bietet das Menü zum Start an; Frostland und Aschland kommen erst im Endlos-Lauf. */
+	constexpr int32 MenuCount = 2;
+
 	inline const TCHAR* Name(ELAArea Area)
 	{
-		return Area == ELAArea::Swamp ? TEXT("Nebelsumpf") : TEXT("Verzauberter Wald");
+		switch (Area)
+		{
+		case ELAArea::Swamp: return TEXT("Nebelsumpf");
+		case ELAArea::Frost: return TEXT("Frostland");
+		case ELAArea::Ember: return TEXT("Aschland");
+		default: return TEXT("Verzauberter Wald");
+		}
 	}
 	inline const TCHAR* Description(ELAArea Area)
 	{
-		return Area == ELAArea::Swamp
-			? TEXT("Dichter Nebel, dunkles Wasser, tote Bäume. Giftige Sumpfkobolde, Froschreiter und der Moorkönig.")
-			: TEXT("Sonnige Wiesen, Fluss und Wald. Die ersten Kobolde greifen an.");
+		switch (Area)
+		{
+		case ELAArea::Swamp: return TEXT("Dichter Nebel, dunkles Wasser, tote Bäume. Giftige Sumpfkobolde, Froschreiter und der Moorkönig.");
+		case ELAArea::Frost: return TEXT("Schnee, Eis und kahle Tannen. Die Kobolde sind abgehärtet.");
+		case ELAArea::Ember: return TEXT("Asche, Glut und schwarzer Fels. Hier brennt der Boden.");
+		default: return TEXT("Sonnige Wiesen, Fluss und Wald. Die ersten Kobolde greifen an.");
+		}
 	}
 	/** Pfad des Wellenplans des Gebiets (Data Asset, erzeugt von LABuildRun). */
 	inline const TCHAR* PlanPath(ELAArea Area)
 	{
-		return Area == ELAArea::Swamp ? TEXT("/Game/LastArrow/Data/Runs/DA_Run_Swamp.DA_Run_Swamp") : TEXT("/Game/LastArrow/Data/Runs/DA_Run_Forest.DA_Run_Forest");
+		switch (Area)
+		{
+		case ELAArea::Swamp: return TEXT("/Game/LastArrow/Data/Runs/DA_Run_Swamp.DA_Run_Swamp");
+		case ELAArea::Frost: return TEXT("/Game/LastArrow/Data/Runs/DA_Run_Frost.DA_Run_Frost");
+		case ELAArea::Ember: return TEXT("/Game/LastArrow/Data/Runs/DA_Run_Ember.DA_Run_Ember");
+		default: return TEXT("/Game/LastArrow/Data/Runs/DA_Run_Forest.DA_Run_Forest");
+		}
 	}
 	inline ELAArea FromIndex(int32 Index)
 	{
 		return Index >= 0 && Index < int32(ELAArea::Count) ? ELAArea(Index) : ELAArea::Forest;
+	}
+	/** Gebiet im Kapitel Chapter (0 = erstes), wenn der Lauf in StartArea begann: nach jedem Boss das nächste Gebiet der Reihe. */
+	inline ELAArea InChapter(ELAArea StartArea, int32 Chapter)
+	{
+		return ELAArea((int32(StartArea) + FMath::Max(Chapter, 0)) % int32(ELAArea::Count));
 	}
 }
 
@@ -109,6 +135,8 @@ struct FLARunStep
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Step") ELAWeather Weather = ELAWeather::Clear;
 	/** Zusätzliche Gegner auf der schweren Route (nur normale Wellen). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Step") TArray<FLAWaveGroup> HardGroups;
+	/** Kapitel des Endlos-Laufs, zu dem der Schritt gehört (0 = erstes): bestimmt die zufälligen Eigenschaften der Kobolde. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Step") int32 Chapter = 0;
 	/** Vorbereitungszeit vor dem Schritt in Sekunden. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Step", meta = (ClampMin = "0")) float PrepTime = 6.f;
 };

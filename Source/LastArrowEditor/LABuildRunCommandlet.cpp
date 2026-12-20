@@ -85,6 +85,18 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 		{ TEXT("Witch"),        TEXT("Moorhexe"),        130.f, 300.f, 20,  5.f, 1.f,  FLinearColor(0.22f, 0.08f, 0.32f), 1.0f,  8,  0, 1.f,   16.f, 0.f,    0.f,   0.f },
 		{ TEXT("SwampCaptain"), TEXT("Sumpfhauptmann"),  520.f, 320.f, 60, 28.f, 1.f,  FLinearColor(0.1f, 0.24f, 0.12f),  1.55f, 28, 1, 0.55f, 0.f,  0.f,    0.f,   0.f },
 		{ TEXT("SwampKing"),    TEXT("Moorkönig"),      3200.f, 270.f, 150, 50.f, 1.2f, FLinearColor(0.07f, 0.22f, 0.1f),  2.3f,  220, 2, 0.45f, 0.f, 0.f,    0.f,   0.f },
+		// Neue Verhalten (Architektur 8.36): der Beschwörer ruft Verstärkung, der Tunnelgräber geht unter dem Tor durch
+		{ TEXT("Summoner"),     TEXT("Beschwörer"),      170.f, 250.f, 20,  5.f, 2.0f, FLinearColor(0.45f, 0.05f, 0.3f),   1.1f,  18, 0, 1.f,   0.f,  900.f,  0.f,   0.f },
+		{ TEXT("Digger"),       TEXT("Tunnelgräber"),    120.f, 340.f, 30,  8.f, 1.f,  FLinearColor(0.3f, 0.2f, 0.08f),    1.0f,  12, 0, 1.f,   0.f,  0.f,    0.f,   0.f },
+		// Frostland: abgehärtet und gepanzert
+		{ TEXT("IceBrute"),     TEXT("Eisbrecher"),      380.f, 230.f, 25, 30.f, 1.3f, FLinearColor(0.4f, 0.65f, 0.85f),   1.35f, 12, 0, 0.45f, 0.f,  0.f,    0.f,   0.f },
+		{ TEXT("FrostCaptain"), TEXT("Frosthauptmann"),  640.f, 300.f, 60, 28.f, 1.f,  FLinearColor(0.5f, 0.75f, 0.95f),   1.55f, 30, 1, 0.55f, 0.f,  0.f,    0.f,   0.f },
+		{ TEXT("FrostKing"),    TEXT("Frostkönig"),     3800.f, 260.f, 150, 50.f, 1.2f, FLinearColor(0.55f, 0.8f, 1.f),    2.3f,  240, 2, 0.45f, 0.f, 0.f,    0.f,   0.f },
+		// Aschland: schnell und explosiv
+		{ TEXT("EmberImp"),     TEXT("Funkenkobold"),     70.f, 560.f, 20,  8.f, 1.f,  FLinearColor(1.f, 0.35f, 0.05f),    0.85f, 6,  0, 1.f,   0.f,  0.f,    300.f, 30.f },
+		{ TEXT("EmberBrute"),   TEXT("Magmabrocken"),    420.f, 220.f, 30, 30.f, 1.4f, FLinearColor(0.5f, 0.1f, 0.02f),    1.4f,  14, 0, 0.5f,  0.f,  0.f,    450.f, 60.f },
+		{ TEXT("EmberCaptain"), TEXT("Aschehauptmann"),  680.f, 310.f, 60, 30.f, 1.f,  FLinearColor(0.7f, 0.2f, 0.05f),    1.55f, 32, 1, 0.55f, 0.f,  0.f,    0.f,   0.f },
+		{ TEXT("EmberKing"),    TEXT("Aschkönig"),      4400.f, 260.f, 150, 55.f, 1.2f, FLinearColor(0.9f, 0.25f, 0.02f),  2.35f, 260, 2, 0.4f,  0.f,  0.f,    0.f,   0.f },
 	};
 	for (const FKobold& K : Kobolds)
 	{
@@ -127,6 +139,18 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 		else if (Key == TEXT("SwampKing")) { Gait = FVector(0.7, 0.8, 1.9); }
 		Data->AnimTweaks = Gait;
 		Data->FuseBlastDamage = K.FuseDamage;
+		if (Key == TEXT("Summoner"))
+		{
+			Data->SummonType = Standard;
+			Data->SummonInterval = 8.f;
+			Data->SummonCount = 2;
+			Data->SummonLimit = 6;
+		}
+		if (Key == TEXT("Digger"))
+		{
+			Data->DigStartDistance = 450.f;
+			Data->DigTime = 3.f;
+		}
 		if (Key == TEXT("FrostMage"))
 		{
 			Data->TowerFreezeRange = 3600.f;   // weiter als jeder Turm schießt
@@ -161,6 +185,15 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 	PropSets.Add({ TEXT("Witch"), { ELAKoboldProp::Staff, ELAKoboldProp::Cape } });
 	PropSets.Add({ TEXT("SwampCaptain"), { ELAKoboldProp::Axe, ELAKoboldProp::HornedHelmet, ELAKoboldProp::ShoulderPads } });
 	PropSets.Add({ TEXT("SwampKing"), { ELAKoboldProp::Axe, ELAKoboldProp::PaperCrown, ELAKoboldProp::Cape, ELAKoboldProp::ShoulderPads } });
+	PropSets.Add({ TEXT("Summoner"), { ELAKoboldProp::Staff, ELAKoboldProp::Cape, ELAKoboldProp::HornedHelmet } });
+	PropSets.Add({ TEXT("Digger"), { ELAKoboldProp::Axe, ELAKoboldProp::Sack } });
+	PropSets.Add({ TEXT("IceBrute"), { ELAKoboldProp::Club, ELAKoboldProp::ShoulderPads, ELAKoboldProp::HornedHelmet } });
+	PropSets.Add({ TEXT("FrostCaptain"), { ELAKoboldProp::Axe, ELAKoboldProp::HornedHelmet, ELAKoboldProp::ShoulderPads, ELAKoboldProp::Cape } });
+	PropSets.Add({ TEXT("FrostKing"), { ELAKoboldProp::Axe, ELAKoboldProp::Crown, ELAKoboldProp::Cape, ELAKoboldProp::ShoulderPads } });
+	PropSets.Add({ TEXT("EmberImp"), { ELAKoboldProp::Club, ELAKoboldProp::Mohawk } });
+	PropSets.Add({ TEXT("EmberBrute"), { ELAKoboldProp::Club, ELAKoboldProp::ShoulderPads, ELAKoboldProp::HornedHelmet } });
+	PropSets.Add({ TEXT("EmberCaptain"), { ELAKoboldProp::Axe, ELAKoboldProp::HornedHelmet, ELAKoboldProp::ShoulderPads } });
+	PropSets.Add({ TEXT("EmberKing"), { ELAKoboldProp::Axe, ELAKoboldProp::Crown, ELAKoboldProp::Cape, ELAKoboldProp::ShoulderPads, ELAKoboldProp::Mohawk } });
 	for (const FPropSet& P : PropSets)
 	{
 		if (ULADuckTypeData* Data = Duck(P.Name))
@@ -184,7 +217,9 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 	const TPair<const TCHAR*, float> HeartDamage[] = { { TEXT("Shield"), 10.f }, { TEXT("Healer"), 6.f }, { TEXT("Charger"), 18.f }, { TEXT("FrostMage"), 5.f }, { TEXT("Archer"), 4.f }, { TEXT("Thief"), 5.f },
 		{ TEXT("Explosive"), 15.f }, { TEXT("Elite"), 15.f }, { TEXT("King"), 40.f }, { TEXT("Standard"), 10.f }, { TEXT("Tank"), 14.f },
 		{ TEXT("Speed"), 6.f }, { TEXT("Berserker"), 15.f }, { TEXT("SwampCrawler"), 14.f }, { TEXT("FrogRider"), 6.f }, { TEXT("Spitter"), 5.f },
-		{ TEXT("Witch"), 5.f }, { TEXT("SwampCaptain"), 18.f }, { TEXT("SwampKing"), 45.f } };
+		{ TEXT("Witch"), 5.f }, { TEXT("SwampCaptain"), 18.f }, { TEXT("SwampKing"), 45.f },
+		{ TEXT("Summoner"), 5.f }, { TEXT("Digger"), 8.f }, { TEXT("IceBrute"), 16.f }, { TEXT("FrostCaptain"), 18.f }, { TEXT("FrostKing"), 45.f },
+		{ TEXT("EmberImp"), 8.f }, { TEXT("EmberBrute"), 16.f }, { TEXT("EmberCaptain"), 18.f }, { TEXT("EmberKing"), 50.f } };
 	for (const TPair<const TCHAR*, float>& H : HeartDamage)
 	{
 		if (ULADuckTypeData* Data = Duck(H.Key))
@@ -397,6 +432,8 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 	ULADuckTypeData* KKing = Duck(TEXT("King"));
 	ULADuckTypeData* KCharge = Duck(TEXT("Charger"));
 	ULADuckTypeData* KFrost = Duck(TEXT("FrostMage"));
+	ULADuckTypeData* KSum = Duck(TEXT("Summoner"));
+	ULADuckTypeData* KDig = Duck(TEXT("Digger"));
 	// Vögel tragen diese Gruppe über das Feld und setzen sie vor deinem Tor ab
 	auto Air = [&](FLAWaveGroup G) { G.bAirborne = true; return G; };
 
@@ -423,11 +460,11 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 	WeatherOf(ELAWeather::Fog);
 	HardExtra({ Group(KElite, 1, 12.f, 1.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
-	Fight(ELARunStepType::Wave, TEXT("Welle 6: Ansturm"), 1.3f, 90, 10.f, { Group(KStd, 10, 0.f, 1.3f), Group(KBers, 4, 6.f, 4.f), Group(KHeal, 3, 8.f, 3.f), Group(KShield, 4, 10.f, 2.5f), Group(KArch, 4, 13.f, 2.5f), Group(KFrost, 2, 12.f, 4.f), OnLane(Air(Group(KStd, 4, 18.f, 2.5f)), 0) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 6: Ansturm"), 1.3f, 90, 10.f, { Group(KStd, 10, 0.f, 1.3f), Group(KBers, 4, 6.f, 4.f), Group(KHeal, 3, 8.f, 3.f), Group(KShield, 4, 10.f, 2.5f), Group(KArch, 4, 13.f, 2.5f), Group(KFrost, 2, 12.f, 4.f), Group(KSum, 1, 9.f, 1.f), OnLane(Air(Group(KStd, 4, 18.f, 2.5f)), 0) });
 	WeatherOf(ELAWeather::Rain);
 	HardExtra({ Group(KTank, 2, 14.f, 5.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
-	Fight(ELARunStepType::Wave, TEXT("Welle 7: Belagerung"), 1.4f, 100, 10.f, { OnLane(Group(KTank, 5, 0.f, 3.5f), 0), Group(KBomb, 5, 4.f, 3.f), Group(KArch, 5, 6.f, 2.2f), Group(KHeal, 3, 8.f, 3.f), Group(KThief, 3, 12.f, 3.f), Group(KFrost, 3, 10.f, 3.f), OnLane(Group(KCharge, 5, 16.f, 0.5f), 2) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 7: Belagerung"), 1.4f, 100, 10.f, { OnLane(Group(KTank, 5, 0.f, 3.5f), 0), Group(KBomb, 5, 4.f, 3.f), Group(KArch, 5, 6.f, 2.2f), Group(KHeal, 3, 8.f, 3.f), Group(KThief, 3, 12.f, 3.f), Group(KFrost, 3, 10.f, 3.f), Group(KDig, 2, 6.f, 4.f), OnLane(Group(KCharge, 5, 16.f, 0.5f), 2) });
 	WeatherOf(ELAWeather::Dusk);
 	HardExtra({ Group(KElite, 1, 10.f, 1.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
@@ -473,14 +510,14 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 	WeatherOf(ELAWeather::Fog);
 	HardExtra({ Group(KBomb, 2, 10.f, 3.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
-	Fight(ELARunStepType::Wave, TEXT("Welle 4: Giftregen"), 1.3f, 70, 8.f, { Group(KStd, 8, 0.f, 1.5f), Group(SSpit, 4, 5.f, 2.5f), OnLane(Group(SFrog, 3, 8.f, 2.5f), 2), OnLane(Group(SCrawl, 2, 10.f, 4.f), 0), Group(KFrost, 1, 10.f, 1.f), OnLane(Air(Group(KStd, 3, 14.f, 3.f)), 0) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 4: Giftregen"), 1.3f, 70, 8.f, { Group(KStd, 8, 0.f, 1.5f), Group(SSpit, 4, 5.f, 2.5f), OnLane(Group(SFrog, 3, 8.f, 2.5f), 2), OnLane(Group(SCrawl, 2, 10.f, 4.f), 0), Group(KFrost, 1, 10.f, 1.f), Group(KDig, 2, 6.f, 4.f), OnLane(Air(Group(KStd, 3, 14.f, 3.f)), 0) });
 	WeatherOf(ELAWeather::Rain);
 	HardExtra({ Group(KBers, 2, 10.f, 4.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
 	Fight(ELARunStepType::Elite, TEXT("Elite: Sumpfhauptmann"), 1.35f, 110, 8.f, { Group(SCapt, 1, 0.f, 1.f), Group(SWitch, 2, 3.f, 3.f), Group(SCrawl, 3, 4.f, 4.f), Group(KStd, 6, 3.f, 1.5f) });
 	WeatherOf(ELAWeather::Fog);
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
-	Fight(ELARunStepType::Wave, TEXT("Welle 5: Moorhexen"), 1.45f, 90, 10.f, { Group(SWitch, 3, 0.f, 3.f), Group(SSpit, 4, 3.f, 2.4f), Group(KShield, 4, 6.f, 2.6f), Group(SFrog, 5, 10.f, 1.8f), Group(KThief, 3, 12.f, 3.f), Group(KFrost, 2, 8.f, 3.f), OnLane(Group(KCharge, 5, 14.f, 0.5f), 2) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 5: Moorhexen"), 1.45f, 90, 10.f, { Group(SWitch, 3, 0.f, 3.f), Group(SSpit, 4, 3.f, 2.4f), Group(KShield, 4, 6.f, 2.6f), Group(SFrog, 5, 10.f, 1.8f), Group(KThief, 3, 12.f, 3.f), Group(KFrost, 2, 8.f, 3.f), Group(KSum, 1, 7.f, 1.f), OnLane(Group(KCharge, 5, 14.f, 0.5f), 2) });
 	WeatherOf(ELAWeather::Fog);
 	HardExtra({ Group(SCapt, 1, 12.f, 1.f) });
 	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
@@ -498,5 +535,83 @@ int32 ULABuildRunCommandlet::Main(const FString& Params)
 		return 9;
 	}
 	UE_LOG(LAAsset::LogLAAsset, Display, TEXT("Sumpf-Plan mit %d Schritten"), Plan->Steps.Num());
+
+	// ---------------------------------------------------------------- Wellenplan "Frostland"
+	Plan = FindOrCreate<ULARunPlan>(RunFolder, TEXT("DA_Run_Frost"));
+	Plan->AreaName = FText::FromString(TEXT("Frostland"));
+	Plan->MaxAlive = 30;
+	Plan->Steps.Reset();
+	ULADuckTypeData* FBrute = Duck(TEXT("IceBrute"));
+	ULADuckTypeData* FCapt = Duck(TEXT("FrostCaptain"));
+	ULADuckTypeData* FKing = Duck(TEXT("FrostKing"));
+	if (!FBrute || !FCapt || !FKing || !KSum || !KDig)
+	{
+		UE_LOG(LAAsset::LogLAAsset, Error, TEXT("Frost-Kobolde fehlen"));
+		return 10;
+	}
+	Fight(ELARunStepType::Wave, TEXT("Welle 1: Frostspäher"), 1.1f, 35, 12.f, { Group(KStd, 6, 0.f, 2.2f) });
+	HardExtra({ Group(KRun, 3, 6.f, 2.5f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 2: Eisbrecher"), 1.2f, 45, 8.f, { Group(KStd, 5, 0.f, 2.0f), OnLane(Group(FBrute, 3, 5.f, 4.f), 0), Group(KArch, 2, 8.f, 3.f) });
+	HardExtra({ Group(KShield, 2, 8.f, 3.f) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 3: Schneeschamanen"), 1.3f, 60, 8.f, { Group(KStd, 6, 0.f, 1.8f), Group(KSum, 2, 6.f, 8.f), OnLane(Group(KCharge, 4, 12.f, 0.6f), 1) });
+	WeatherOf(ELAWeather::Fog);
+	HardExtra({ Group(KBers, 2, 10.f, 4.f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 4: Tunnelgräber"), 1.4f, 70, 8.f, { Group(KStd, 6, 0.f, 1.6f), Group(KDig, 3, 4.f, 4.f), Group(KArch, 3, 8.f, 2.5f), Group(KFrost, 1, 10.f, 1.f) });
+	HardExtra({ Group(KBomb, 2, 10.f, 3.f) });
+	Fight(ELARunStepType::Elite, TEXT("Elite: Frosthauptmann"), 1.45f, 100, 8.f, { Group(FCapt, 1, 0.f, 1.f), Group(FBrute, 3, 3.f, 4.f), Group(KSum, 2, 5.f, 8.f), Group(KHeal, 3, 6.f, 3.f), Group(KFrost, 2, 8.f, 3.f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 5: Lawine"), 1.55f, 90, 10.f, { OnLane(Group(FBrute, 5, 0.f, 3.5f), 0), Group(KRun, 6, 2.f, 1.4f), OnLane(Group(KCharge, 5, 8.f, 0.5f), 1), OnLane(Group(KCharge, 5, 8.f, 0.5f), 2), Group(KDig, 4, 10.f, 3.5f), Group(KShield, 4, 12.f, 2.5f) });
+	WeatherOf(ELAWeather::Fog);
+	HardExtra({ Group(FCapt, 1, 12.f, 1.f) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 6: Eisige Belagerung"), 1.65f, 110, 10.f, { Group(KBomb, 5, 0.f, 3.f), Group(FBrute, 4, 4.f, 4.f), Group(KSum, 3, 6.f, 6.f), Group(KArch, 5, 8.f, 2.2f), Group(KFrost, 3, 10.f, 3.f), OnLane(Air(Group(KBers, 3, 16.f, 4.f)), 0) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Boss, TEXT("Boss: Frostkönig"), 1.55f, 280, 12.f, { Group(FKing, 1, 0.f, 1.f), Group(KStd, 12, 4.f, 1.3f), Group(FCapt, 3, 10.f, 7.f), Group(KSum, 3, 12.f, 6.f), Group(KDig, 4, 16.f, 4.f), Group(KFrost, 4, 8.f, 3.f), OnLane(Air(Group(FCapt, 2, 20.f, 6.f)), 0) });
+	WeatherOf(ELAWeather::Dusk);
+	if (!LAAsset::Save(Plan))
+	{
+		return 11;
+	}
+	UE_LOG(LAAsset::LogLAAsset, Display, TEXT("Frost-Plan mit %d Schritten"), Plan->Steps.Num());
+
+	// ---------------------------------------------------------------- Wellenplan "Aschland"
+	Plan = FindOrCreate<ULARunPlan>(RunFolder, TEXT("DA_Run_Ember"));
+	Plan->AreaName = FText::FromString(TEXT("Aschland"));
+	Plan->MaxAlive = 30;
+	Plan->Steps.Reset();
+	ULADuckTypeData* EImp = Duck(TEXT("EmberImp"));
+	ULADuckTypeData* EBrute = Duck(TEXT("EmberBrute"));
+	ULADuckTypeData* ECapt = Duck(TEXT("EmberCaptain"));
+	ULADuckTypeData* EKing = Duck(TEXT("EmberKing"));
+	if (!EImp || !EBrute || !ECapt || !EKing)
+	{
+		UE_LOG(LAAsset::LogLAAsset, Error, TEXT("Asche-Kobolde fehlen"));
+		return 12;
+	}
+	Fight(ELARunStepType::Wave, TEXT("Welle 1: Funkenregen"), 1.15f, 40, 12.f, { Group(KStd, 6, 0.f, 2.2f), Group(EImp, 4, 6.f, 2.5f) });
+	HardExtra({ Group(KRun, 3, 6.f, 2.5f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 2: Magmabrocken"), 1.25f, 50, 8.f, { Group(KStd, 5, 0.f, 2.0f), OnLane(Group(EBrute, 3, 5.f, 4.f), 0), Group(EImp, 5, 8.f, 1.5f) });
+	HardExtra({ Group(KShield, 2, 8.f, 3.f) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 3: Aschewürmer"), 1.35f, 65, 8.f, { Group(KStd, 6, 0.f, 1.8f), Group(KDig, 3, 4.f, 4.f), Group(EImp, 6, 9.f, 1.2f) });
+	HardExtra({ Group(EBrute, 2, 10.f, 4.f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 4: Glutpriester"), 1.45f, 75, 8.f, { Group(KStd, 6, 0.f, 1.6f), Group(KSum, 2, 6.f, 8.f), Group(KArch, 3, 8.f, 2.5f), Group(EBrute, 3, 10.f, 4.f) });
+	HardExtra({ Group(KBomb, 2, 10.f, 3.f) });
+	Fight(ELARunStepType::Elite, TEXT("Elite: Aschehauptmann"), 1.5f, 105, 8.f, { Group(ECapt, 1, 0.f, 1.f), Group(EBrute, 3, 3.f, 4.f), Group(KSum, 2, 5.f, 8.f), Group(EImp, 6, 10.f, 1.2f), Group(KHeal, 3, 6.f, 3.f) });
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Wave, TEXT("Welle 5: Vulkanausbruch"), 1.6f, 95, 10.f, { OnLane(Group(EBrute, 5, 0.f, 3.5f), 0), Group(EImp, 10, 2.f, 1.f), OnLane(Group(KCharge, 5, 8.f, 0.5f), 1), OnLane(Group(KCharge, 5, 8.f, 0.5f), 2), Group(KDig, 4, 10.f, 3.5f), Group(KBomb, 4, 12.f, 3.f) });
+	HardExtra({ Group(ECapt, 1, 12.f, 1.f) });
+	Fight(ELARunStepType::Wave, TEXT("Welle 6: Aschesturm"), 1.7f, 115, 10.f, { Group(EImp, 12, 0.f, 1.f), Group(KBers, 4, 4.f, 3.f), Group(KSum, 3, 6.f, 6.f), Group(KShield, 4, 8.f, 2.5f), Group(EBrute, 4, 10.f, 4.f), OnLane(Air(Group(EImp, 4, 16.f, 2.f)), 0) });
+	WeatherOf(ELAWeather::Dusk);
+	Offers(ELARunStepType::Reward, TEXT("Belohnung"), 3);
+	Fight(ELARunStepType::Boss, TEXT("Boss: Aschkönig"), 1.6f, 300, 12.f, { Group(EKing, 1, 0.f, 1.f), Group(KStd, 12, 4.f, 1.3f), Group(ECapt, 3, 10.f, 7.f), Group(KSum, 3, 12.f, 6.f), Group(KDig, 4, 16.f, 4.f), Group(EImp, 8, 8.f, 1.5f), Group(KBomb, 4, 18.f, 3.f), OnLane(Air(Group(ECapt, 2, 20.f, 6.f)), 0) });
+	WeatherOf(ELAWeather::Dusk);
+	if (!LAAsset::Save(Plan))
+	{
+		return 13;
+	}
+	UE_LOG(LAAsset::LogLAAsset, Display, TEXT("Asche-Plan mit %d Schritten"), Plan->Steps.Num());
 	return 0;
 }

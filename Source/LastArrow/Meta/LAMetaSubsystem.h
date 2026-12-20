@@ -47,6 +47,9 @@ public:
 	/** Rechnet einen beendeten Run ab (genau einmal pro Run aufrufen), gibt die verdienten Scherben zurück. */
 	int32 AwardRun(int32 StepsCompleted, int32 Kills, bool bWon);
 
+	/** Merkt sich den Lauf als Bestleistung, wenn er weiter kam als alle davor (genau einmal pro Run aufrufen). Gibt zurück, ob es ein neuer Rekord ist. */
+	bool RecordRun(int32 Chapter, int32 Waves, int32 Kills);
+
 	const ULAMetaCatalog* GetCatalog() const { return Catalog; }
 	void SetCatalog(ULAMetaCatalog* InCatalog) { Catalog = InCatalog; }
 	const ULAMetaSave* GetSave() const { return Save; }

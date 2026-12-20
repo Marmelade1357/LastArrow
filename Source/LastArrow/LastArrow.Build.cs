@@ -5,6 +5,8 @@ public class LastArrow : ModuleRules
 	public LastArrow(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// Mehrere UI-Dateien haben gleich benannte Hilfsfunktionen im anonymen Namensraum: ohne Bündelung stoßen sie nicht zusammen
+		bUseUnity = false;
 
 		PublicIncludePaths.Add(ModuleDirectory);
 

@@ -432,7 +432,7 @@ TSharedRef<SWidget> ULAMenuWidget::BuildAreas()
 	const bool bHost = GetWorld() && GetWorld()->GetNetMode() != NM_Client;
 	TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
 	const FLinearColor Tints[] = { FLinearColor(0.3f, 0.75f, 0.35f, 1.f), FLinearColor(0.35f, 0.62f, 0.5f, 1.f) };
-	for (int32 i = 0; i < int32(ELAArea::Count); ++i)
+	for (int32 i = 0; i < LAArea::MenuCount; ++i)
 	{
 		const ELAArea Area = ELAArea(i);
 		Cards->AddSlot().FillWidth(1.f).Padding(8.f)

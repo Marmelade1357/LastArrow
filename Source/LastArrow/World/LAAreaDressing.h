@@ -7,6 +7,7 @@
 
 class UMaterialInterface;
 class UStaticMesh;
+class UStaticMeshComponent;
 
 /** Austausch-Tabellen eines Gebiets (Namen von Meshes und Materialien unter /Game/LastArrow/Art/World), reine Daten für Tests. */
 namespace LAAreaTheme
@@ -38,7 +39,17 @@ private:
 	UStaticMesh* LoadMesh(const FString& Name);
 	UMaterialInterface* LoadMaterial(const FString& Name);
 
+	/** Mesh und Materialien eines Bauteils, bevor das erste Gebiet darüberlag. */
+	struct FOriginal
+	{
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		TArray<TWeakObjectPtr<UMaterialInterface>> Materials;
+	};
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FOriginal> Originals;
+
 	ELAArea Applied = ELAArea::Forest;
+	int32 SeenStage = 0;
+	float ReapplyIn = 0.f;
 	float PollTime = 0.f;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UMaterialInterface>> Materials;

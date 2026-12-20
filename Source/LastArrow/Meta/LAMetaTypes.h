@@ -52,6 +52,10 @@ public:
 	UPROPERTY() int32 Runs = 0;
 	UPROPERTY() int32 Wins = 0;
 	UPROPERTY() int32 BestStep = 0;
+	/** Beste Läufe im Endlos-Modus: erreichtes Kapitel (1 = erstes), Wellen und Abschüsse. */
+	UPROPERTY() int32 BestChapter = 0;
+	UPROPERTY() int32 BestWaves = 0;
+	UPROPERTY() int32 BestKills = 0;
 	/** Name des Pfeil-Assets, mit dem jeder neue Run zusätzlich startet (leer = nur der Basis-Pfeil). */
 	UPROPERTY() FName StartArrow;
 };

@@ -450,9 +450,18 @@ void ULARunScreenWidget::ShowEndPanel(const ALAGameState& State)
 		bAwarded = true;   // Scherben genau einmal pro Run gutschreiben
 		const int32 Done = bWon ? State.GetStepCount() : State.GetStepIndex();
 		LastAward = Meta->AwardRun(Done, State.GetRunKills(), bWon);
+		if (const ULAMetaSave* Saved = Meta->GetSave())
+		{
+			PreviousBestChapter = Saved->BestChapter;
+			PreviousBestWaves = Saved->BestWaves;
+		}
+		bNewRecord = Meta->RecordRun(State.GetChapter() + 1, State.GetCurrentWave(), State.GetRunKills());
 	}
-	InfoText->SetText(FText::FromString(FString::Printf(TEXT("Erreicht: Schritt %d von %d   |   Abschüsse: %d   |   Gold: %d\nScherben verdient: +%d   (gesamt: %d)"),
-		FMath::Min(State.GetStepIndex() + 1, State.GetStepCount()), State.GetStepCount(), State.GetRunKills(), Vault ? Vault->GetGold() : 0,
+	const FString Record = bNewRecord
+		? FString::Printf(TEXT("NEUER REKORD!   Kapitel %d, Welle %d\n"), State.GetChapter() + 1, State.GetCurrentWave())
+		: FString::Printf(TEXT("Bestleistung: Kapitel %d, Welle %d\n"), FMath::Max(PreviousBestChapter, 1), PreviousBestWaves);
+	InfoText->SetText(FText::FromString(Record + FString::Printf(TEXT("Erreicht: Kapitel %d, Welle %d   |   Abschüsse: %d   |   Gold: %d\nScherben verdient: +%d   (gesamt: %d)"),
+		State.GetChapter() + 1, State.GetCurrentWave(), State.GetRunKills(), Vault ? Vault->GetGold() : 0,
 		LastAward, Meta ? Meta->GetShards() : 0)));
 
 	// Dauerhafte Upgrades: zwei Spalten

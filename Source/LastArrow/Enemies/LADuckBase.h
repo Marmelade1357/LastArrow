@@ -5,6 +5,7 @@
 #include "Combat/LACombatTarget.h"
 #include "Combat/LADamageTypes.h"
 #include "Enemies/LAKoboldProps.h"
+#include "Enemies/LAAffix.h"
 #include "LADuckBase.generated.h"
 
 class USphereComponent;
@@ -34,7 +35,8 @@ public:
 	ALADuckBase(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	/** Nur Server. Spawnt eine Ente am Anfang der Lane und initialisiert sie vor BeginPlay und Possess. */
-	static ALADuckBase* SpawnDuck(UWorld* World, const ULADuckTypeData* Type, ALAEnemyLane* InLane, float HealthMultiplier);
+	/** Mit AtLocation und StartProgress erscheint der Kobold mitten auf dem Weg (Beschwörer): sein Verhalten startet gleich mit dem richtigen Fortschritt. */
+	static ALADuckBase* SpawnDuck(UWorld* World, const ULADuckTypeData* Type, ALAEnemyLane* InLane, float HealthMultiplier, const FVector* AtLocation = nullptr, float StartProgress = 0.f);
 
 	/** Nur Server, vor FinishSpawning. Übernimmt Typwerte, Lane und den HealthMultiplier der Welle. */
 	void InitDuck(const ULADuckTypeData* Type, ALAEnemyLane* InLane, float HealthMultiplier);
@@ -71,6 +73,14 @@ public:
 	/** Treffer mit Wucht (Muskete): kurz zurückfliegen und die Rückstoß-Animation abspielen (nicht bei Schweren und Toten). */
 	void KnockBack(const FVector& Direction, float Speed);
 	bool IsHeavy() const { return BodyScale > 1.25f; }
+	/** Tunnelgräber: gräbt er gerade (unsichtbar) oder ist er schon hinter dem Tor aufgetaucht? */
+	bool IsDigging() const { return bDigging; }
+	bool IsPastGate() const { return bPastGate; }
+	int32 GetSummonedTotal() const { return SummonedTotal; }
+	/** Nur Server. Zufällige Eigenschaften des Endlos-Laufs (Bits aus LAAffix); wirkt sofort und färbt das Modell auf allen Maschinen. */
+	void ApplyAffixes(uint8 Mask);
+	uint8 GetAffixes() const { return Affixes; }
+	bool HasAffix(uint8 Bit) const { return (Affixes & Bit) != 0; }
 	/** Letzter Zug (Magnet, Rückstoß), für Tests. */
 	const FVector& GetLastPull() const { return LastPull; }
 	bool IsHitReactActive() const { return HitReactAge >= 0.f; }
@@ -193,6 +203,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Look) FString PropData;
 	/** Schrittweite, Armschwung, Hüpfen (Character Builder). */
 	UPROPERTY(ReplicatedUsing = OnRep_Look) FVector AnimTweaks = FVector::OneVector;
+	/** Eigenschaften (LAAffix), repliziert für Färbung und Markierung über dem Kopf. */
+	UPROPERTY(ReplicatedUsing = OnRep_Look) uint8 Affixes = 0;
 
 	/** Enten-Modell, Goldsack-Material (Editor-Befehl LABuildDucks); fehlen sie, bleibt der Platzhalter. */
 	/** Geskinnter Kobold mit Skelett (Architektur 7.17); fehlt das Asset, bleiben die starren Teile. */
@@ -260,6 +272,23 @@ private:
 	/** Nur Server. Gold für den Abschuss und Sprengung beim Tod. */
 	void RewardAndExplode(AController* Killer);
 	float HealTimer = 0.f;
+	float AffixHealTimer = 0.f;
+	/** Nur Server: Beschwörer und Tunnelgräber. */
+	void UpdateSummon(float DeltaSeconds);
+	void UpdateDig(float DeltaSeconds);
+	void StartDig();
+	void FinishDig();
+	float SummonTimer = 0.f;
+	int32 SummonedTotal = 0;
+	float SpawnHealthMultiplier = 1.f;
+	bool bDigging = false;
+	bool bPastGate = false;
+	float DigAge = 0.f;
+	int32 DigDebugSecond = -1;
+	float RegenCarry = 0.f;
+	/** Farbige Kugel über dem Kopf, solange der Kobold Eigenschaften trägt. */
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> AffixGem;
+	void UpdateAffixGem();
 	FVector LastPull = FVector::ZeroVector;
 	/** Gibt der Animation des Skeletts Tempo, Angriff, Plündern und Treffer vor. */
 	void UpdateRig(float DeltaSeconds);

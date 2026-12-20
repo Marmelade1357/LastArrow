@@ -14,7 +14,7 @@
 
 namespace
 {
-	const FButtonStyle& FlatStyle()
+	const FButtonStyle& RouteFlatStyle()
 	{
 		static const FButtonStyle Style = FButtonStyle()
 			.SetNormal(FSlateColorBrush(FLinearColor(0.8f, 0.8f, 0.8f)))
@@ -31,7 +31,7 @@ namespace
 		return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
 	}
 
-	TSharedRef<SWidget> Text(const FString& Value, int32 Size, FLinearColor Color, bool bBold = false)
+	TSharedRef<SWidget> RouteText(const FString& Value, int32 Size, FLinearColor Color, bool bBold = false)
 	{
 		return SNew(STextBlock).Text(FText::FromString(Value)).Font(Font(Size, bBold)).ColorAndOpacity(Color).AutoWrapText(true);
 	}
@@ -43,7 +43,7 @@ namespace
 		Body.ParseIntoArrayLines(Parts);
 		for (const FString& Line : Parts)
 		{
-			Lines->AddSlot().AutoHeight().Padding(0.f, 3.f)[ Text(Line, 17, FLinearColor(0.92f, 0.92f, 0.96f)) ];
+			Lines->AddSlot().AutoHeight().Padding(0.f, 3.f)[ RouteText(Line, 17, FLinearColor(0.92f, 0.92f, 0.96f)) ];
 		}
 		return SNew(SBox).WidthOverride(420.f).MinDesiredHeight(360.f)
 		[
@@ -52,11 +52,11 @@ namespace
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox")).BorderBackgroundColor(FLinearColor(0.07f, 0.06f, 0.1f, 1.f)).Padding(18.f)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)[ Text(Title, 28, Color, true) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)[ RouteText(Title, 28, Color, true) ]
 					+ SVerticalBox::Slot().FillHeight(1.f)[ Lines ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 					[
-						SNew(SButton).ButtonStyle(&FlatStyle()).ButtonColorAndOpacity(Color * 0.8f).ContentPadding(FMargin(10.f, 8.f)).HAlign(HAlign_Center)
+						SNew(SButton).ButtonStyle(&RouteFlatStyle()).ButtonColorAndOpacity(Color * 0.8f).ContentPadding(FMargin(10.f, 8.f)).HAlign(HAlign_Center)
 						.OnClicked_Lambda([OnPick]() { OnPick(); return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("DIESEN WEG WÄHLEN"))).Font(Font(18, true)).ColorAndOpacity(FLinearColor::White)
@@ -90,8 +90,8 @@ TSharedRef<SWidget> ULARouteWidget::RebuildWidget()
 		.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 18.f)[ Text(State ? State->GetStepTitle() : FString(), 34, FLinearColor(1.f, 0.85f, 0.3f), true) ]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 18.f)[ Text(TEXT("Wähle deinen Weg: die schwere Route bringt die bessere Belohnung."), 18, FLinearColor(0.85f, 0.85f, 0.95f)) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 18.f)[ RouteText(State ? State->GetStepTitle() : FString(), 34, FLinearColor(1.f, 0.85f, 0.3f), true) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 18.f)[ RouteText(TEXT("Wähle deinen Weg: die schwere Route bringt die bessere Belohnung."), 18, FLinearColor(0.85f, 0.85f, 0.95f)) ]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
 				SNew(SHorizontalBox)

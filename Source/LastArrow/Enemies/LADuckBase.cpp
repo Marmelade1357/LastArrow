@@ -156,7 +156,7 @@ ALADuckBase::ALADuckBase(const FObjectInitializer& ObjectInitializer)
 	GoldPileClass = ALAGoldPile::StaticClass();
 }
 
-ALADuckBase* ALADuckBase::SpawnDuck(UWorld* World, const ULADuckTypeData* Type, ALAEnemyLane* InLane, float HealthMultiplier)
+ALADuckBase* ALADuckBase::SpawnDuck(UWorld* World, const ULADuckTypeData* Type, ALAEnemyLane* InLane, float HealthMultiplier, const FVector* AtLocation, float StartProgress)
 {
 	if (!World || !Type || !Type->DuckClass || !InLane || InLane->GetNumPoints() < 2)
 	{
@@ -172,7 +172,7 @@ ALADuckBase* ALADuckBase::SpawnDuck(UWorld* World, const ULADuckTypeData* Type, 
 	const FVector Direction = (InLane->GetPointLocation(1) - Start).GetSafeNormal2D();
 	const FVector Side = FVector(-Direction.Y, Direction.X, 0.0);
 	const FVector Offset = Side * Lateral[SpawnCounter++ % UE_ARRAY_COUNT(Lateral)] - Direction * float(SpawnCounter % 3) * 25.f;
-	const FTransform SpawnTransform(Direction.Rotation(), Start + Offset + FVector(0.f, 0.f, 100.f));
+	const FTransform SpawnTransform(Direction.Rotation(), AtLocation ? *AtLocation : Start + Offset + FVector(0.f, 0.f, 100.f));
 
 	ALADuckBase* Duck = World->SpawnActorDeferred<ALADuckBase>(Type->DuckClass, SpawnTransform, nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
@@ -182,6 +182,10 @@ ALADuckBase* ALADuckBase::SpawnDuck(UWorld* World, const ULADuckTypeData* Type, 
 	}
 	Duck->SetLaneOffset(Lateral[(SpawnCounter - 1) % UE_ARRAY_COUNT(Lateral)] * 0.7f);   // bleibt die ganze Strecke ueber seine Spur
 	Duck->InitDuck(Type, InLane, HealthMultiplier);
+	if (AtLocation)
+	{
+		Duck->SetLaneProgress(StartProgress);
+	}
 	Duck->FinishSpawning(SpawnTransform);
 	return Duck;
 }
@@ -194,6 +198,7 @@ void ALADuckBase::InitDuck(const ULADuckTypeData* Type, ALAEnemyLane* InLane, fl
 	}
 	TypeData = Type;
 	Lane = InLane;
+	SpawnHealthMultiplier = HealthMultiplier;
 	Health->SetMaxHealth(Type->MaxHealth * FMath::Max(HealthMultiplier, 0.01f), true);
 	GetCharacterMovement()->MaxWalkSpeed = Type->WalkSpeed;
 	BodyTint = Type->BodyTint;
@@ -202,6 +207,17 @@ void ALADuckBase::InitDuck(const ULADuckTypeData* Type, ALAEnemyLane* InLane, fl
 	PropData = Type->PropOverrides.Num() > 0 ? LAKoboldProps::Serialize(Type->PropOverrides) : FString();
 	AnimTweaks = Type->AnimTweaks;
 	AttackPeriod = FMath::Max(Type->AttackInterval, 0.1f);
+	ApplyLook();
+}
+
+void ALADuckBase::ApplyAffixes(uint8 Mask)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	Affixes = Mask & LAAffix::AllBits;
+	RecomputeSpeed();
 	ApplyLook();
 }
 
@@ -311,6 +327,7 @@ void ALADuckBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ALADuckBase, KnockCounter);
 	DOREPLIFETIME(ALADuckBase, PropData);
 	DOREPLIFETIME(ALADuckBase, AnimTweaks);
+	DOREPLIFETIME(ALADuckBase, Affixes);
 	DOREPLIFETIME(ALADuckBase, HitSerial);
 	DOREPLIFETIME(ALADuckBase, bLastHitHead);
 }
@@ -322,7 +339,7 @@ bool ALADuckBase::IsAtLaneEnd() const
 
 bool ALADuckBase::IsBlockedByStructure() const
 {
-	return Lane && Lane->IsGateBlocking() && LaneProgress >= GetGateAttackDistance() - 1.f;
+	return Lane && !bPastGate && Lane->IsGateBlocking() && LaneProgress >= GetGateAttackDistance() - 1.f;
 }
 
 ALADefenseStructure* ALADuckBase::GetBlockingStructure() const
@@ -424,7 +441,7 @@ void ALADuckBase::SetRushing(bool bNewRushing)
 void ALADuckBase::RecomputeSpeed()
 {
 	const float BaseSpeed = TypeData ? TypeData->WalkSpeed : 350.f;
-	GetCharacterMovement()->MaxWalkSpeed = BaseSpeed * (bRushing ? RushSpeedMultiplier : 1.f) * LABowFeel::SlowMultiplier(SlowFactor, SlowTime) * ((FreezeTime > 0.f || StunTime > 0.f || LandStillTime > 0.f) ? 0.f : 1.f);
+	GetCharacterMovement()->MaxWalkSpeed = BaseSpeed * ((Affixes & LAAffix::Swift) ? LAAffix::SwiftSpeed : 1.f) * (bRushing ? RushSpeedMultiplier : 1.f) * LABowFeel::SlowMultiplier(SlowFactor, SlowTime) * ((FreezeTime > 0.f || StunTime > 0.f || LandStillTime > 0.f) ? 0.f : 1.f);
 }
 
 void ALADuckBase::ApplyBurn(float Dps, float Duration, AController* InInstigator)
@@ -693,6 +710,10 @@ FVector ALADuckBase::GetGateAttackLocation() const
 
 float ALADuckBase::ModifyIncomingDamage(float Damage, const FLAArrowPayload& Payload, bool bWeakSpot, const FVector& ShotDirection) const
 {
+	if (Affixes & LAAffix::Armored)
+	{
+		Damage *= bWeakSpot ? LAAffix::ArmoredHead : LAAffix::ArmoredBody;
+	}
 	const float Front = TypeData ? TypeData->ShieldFrontFactor : 1.f;
 	if (Front >= 1.f || bWeakSpot || ShotDirection.IsNearlyZero())
 	{
@@ -795,9 +816,132 @@ void ALADuckBase::UpdateTowerFreeze(float DeltaSeconds)
 	}
 }
 
+void ALADuckBase::UpdateSummon(float DeltaSeconds)
+{
+	if (!HasAuthority() || bDyingVisualsApplied || bCarried || !TypeData || !TypeData->SummonType || TypeData->SummonInterval <= 0.f || !Lane)
+	{
+		return;
+	}
+	// Erst im Feld, nicht gleich am Start; Frieren und Betäuben unterbrechen das Zaubern
+	if (LaneProgress < 500.f || IsFrozen() || IsStunned() || SummonedTotal >= TypeData->SummonLimit)
+	{
+		return;
+	}
+	SummonTimer += DeltaSeconds;
+	if (SummonTimer < TypeData->SummonInterval)
+	{
+		return;
+	}
+	SummonTimer = 0.f;
+	const FVector Right(-GetActorForwardVector().Y, GetActorForwardVector().X, 0.f);
+	for (int32 i = 0; i < TypeData->SummonCount && SummonedTotal < TypeData->SummonLimit; ++i)
+	{
+		const float Side = (i % 2 == 0 ? 1.f : -1.f) * (90.f + 40.f * float(i / 2));
+		const FVector At = GetActorLocation() + Right * Side - GetActorForwardVector() * 70.f;
+		ALADuckBase* Minion = SpawnDuck(GetWorld(), TypeData->SummonType, Lane, SpawnHealthMultiplier * 0.8f, &At, LaneProgress);
+		if (!Minion)
+		{
+			continue;
+		}
+		++SummonedTotal;
+		ALAImpactFx::Spawn(GetWorld(), Minion->GetActorLocation() + FVector(0.0, 0.0, 40.0), FVector::UpVector, LAFx::EKind::Spark, FLinearColor(0.8f, 0.2f, 1.f));
+	}
+	ULASfxSubsystem::PlayAt(this, ELASfx::FireIgnite, GetActorLocation(), 0.8f, 0.7f);
+	UE_LOG(LogLastArrow, Display, TEXT("BALANCE Beschwörer %s ruft Kobolde (insgesamt %d)"), *GetName(), SummonedTotal);
+}
+
+void ALADuckBase::UpdateDig(float DeltaSeconds)
+{
+	if (!HasAuthority() || bDyingVisualsApplied || !TypeData || TypeData->DigStartDistance <= 0.f || !Lane)
+	{
+		return;
+	}
+	if (bDigging)
+	{
+		DigAge += DeltaSeconds;
+		if (DigAge >= TypeData->DigTime)
+		{
+			FinishDig();
+		}
+		return;
+	}
+	if (FString(FCommandLine::Get()).Contains(TEXT("LAEnemyDemo")) && FMath::FloorToInt(GetWorld()->GetTimeSeconds()) != DigDebugSecond)
+	{
+		DigDebugSecond = FMath::FloorToInt(GetWorld()->GetTimeSeconds());
+		UE_LOG(LogLastArrow, Display, TEXT("BALANCE Grabprobe %s: Fortschritt %.0f, Abstand zum Tor %.0f, Tor blockiert %d, getragen %d, drüben %d | %s"), *GetName(), LaneProgress,
+			FVector::Dist2D(GetActorLocation(), GetGateAttackLocation()), Lane->IsGateBlocking() ? 1 : 0, bCarried ? 1 : 0, bPastGate ? 1 : 0, *DebugState());
+	}
+	if (bPastGate || bCarried || !Lane->IsGateBlocking() || LaneProgress < 300.f)
+	{
+		return;
+	}
+	if (FVector::Dist2D(GetActorLocation(), GetGateAttackLocation()) <= TypeData->DigStartDistance)
+	{
+		StartDig();
+	}
+}
+
+void ALADuckBase::StartDig()
+{
+	bDigging = true;
+	DigAge = 0.f;
+	ALAImpactFx::Spawn(GetWorld(), GetActorLocation() - FVector(0.0, 0.0, 60.0), FVector::UpVector, LAFx::EKind::Dust, FLinearColor(0.35f, 0.24f, 0.12f));
+	ULASfxSubsystem::PlayAt(this, ELASfx::StickGround, GetActorLocation(), 1.f, 0.7f);
+	SetCarried(true);              // Verhalten und Bewegung ruhen, nichts schiebt ihn
+	SetActorHiddenInGame(true);    // repliziert: unter der Erde
+	UE_LOG(LogLastArrow, Display, TEXT("BALANCE Tunnelgräber %s gräbt sich ein bei %s"), *GetName(), *GetActorLocation().ToCompactString());
+}
+
+void ALADuckBase::FinishDig()
+{
+	bDigging = false;
+	bPastGate = true;
+	const float Target = FMath::Min(Lane->GetGateAttackDistance() + 520.f, Lane->GetLength() - 150.f);
+	const FVector Where = Lane->GetLocationAtDistance(Target) + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f);
+	SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
+	SetLaneProgress(Target);
+	SetActorHiddenInGame(false);
+	SetCarried(false);             // das Verhalten startet neu und läuft weiter zur Schatzkammer
+	ALAImpactFx::Spawn(GetWorld(), Where - FVector(0.0, 0.0, 60.0), FVector::UpVector, LAFx::EKind::Dust, FLinearColor(0.35f, 0.24f, 0.12f));
+	ULASfxSubsystem::PlayAt(this, ELASfx::StickGround, Where, 1.1f, 0.6f);
+	UE_LOG(LogLastArrow, Display, TEXT("BALANCE Tunnelgräber %s taucht hinter dem Tor auf bei %s"), *GetName(), *Where.ToCompactString());
+}
+
 void ALADuckBase::UpdateTraits(float DeltaSeconds)
 {
+	UpdateSummon(DeltaSeconds);
+	UpdateDig(DeltaSeconds);
 	UpdateTowerFreeze(DeltaSeconds);
+	if (HasAuthority() && Affixes != 0 && !bDyingVisualsApplied && Health->IsAlive())
+	{
+		if (Affixes & LAAffix::Regenerating)
+		{
+			RegenCarry += Health->GetMaxHealth() * LAAffix::RegenPerSecond * DeltaSeconds;
+			if (RegenCarry >= 1.f)
+			{
+				Health->Heal(RegenCarry);
+				RegenCarry = 0.f;
+			}
+		}
+		if (Affixes & LAAffix::Warded)
+		{
+			AffixHealTimer += DeltaSeconds;
+			if (AffixHealTimer >= LAAffix::WardedInterval)
+			{
+				AffixHealTimer = 0.f;
+				if (ULAEnemyRegistry* Registry = GetWorld()->GetSubsystem<ULAEnemyRegistry>())
+				{
+					for (ALADuckBase* Other : Registry->GetDucks())
+					{
+						if (Other && Other != this && Other->IsAlive() && FVector::DistSquared(Other->GetActorLocation(), GetActorLocation()) <= FMath::Square(LAAffix::WardedRadius))
+						{
+							Other->Health->Heal(LAAffix::WardedHeal);
+						}
+					}
+				}
+			}
+		}
+	}
 	if (!HasAuthority() || bDyingVisualsApplied || !TypeData || TypeData->HealAmount <= 0.f)
 	{
 		return;
@@ -848,7 +992,7 @@ void ALADuckBase::RewardAndExplode(AController* Killer)
 		if (ALATreasureVault* Treasure = GetVault())
 		{
 			const ALAGameState* GS = GetWorld()->GetGameState<ALAGameState>();
-			Treasure->AddGold(LARun::KillGold(TypeData->KillGold, Bonus * (GS ? GS->GetKillGoldScale() : 1.f)));
+			Treasure->AddGold(LARun::KillGold(TypeData->KillGold, Bonus * (GS ? GS->GetKillGoldScale() : 1.f) * (Affixes != 0 ? LAAffix::GoldBonus : 1.f)));
 		}
 	}
 	// LegendÃ¤r "Funkenflug": brennende Kobolde explodieren beim Tod und setzen Nachbarn in Brand
@@ -875,14 +1019,17 @@ void ALADuckBase::RewardAndExplode(AController* Killer)
 		}
 	}
 
-	// Sprenger: verletzt Tore und Mauern im Umkreis
-	if (TypeData->DeathExplosionRadius > 0.f && TypeData->DeathExplosionStructureDamage > 0.f)
+	// Sprenger und explosive Kobolde: verletzen Tore und Mauern im Umkreis
+	const bool bVolatile = (Affixes & LAAffix::Volatile) != 0;
+	const float BlastRadius = FMath::Max(TypeData->DeathExplosionRadius, bVolatile ? LAAffix::VolatileRadius : 0.f);
+	const float BlastDamage = FMath::Max(TypeData->DeathExplosionStructureDamage, bVolatile ? LAAffix::VolatileStructureDamage : 0.f);
+	if (BlastRadius > 0.f && BlastDamage > 0.f)
 	{
 		for (TActorIterator<ALADefenseStructure> It(GetWorld()); It; ++It)
 		{
-			if (!It->IsDestroyed() && FVector::Dist(It->GetActorLocation(), GetActorLocation()) <= TypeData->DeathExplosionRadius)
+			if (!It->IsDestroyed() && FVector::Dist(It->GetActorLocation(), GetActorLocation()) <= BlastRadius)
 			{
-				It->DamageStructure(TypeData->DeathExplosionStructureDamage, this);
+				It->DamageStructure(BlastDamage, this);
 			}
 		}
 		ALAImpactFx::Spawn(GetWorld(), GetActorLocation() + FVector(0.0, 0.0, 60.0), FVector::UpVector, LAFx::EKind::Explosion, FLinearColor(1.f, 0.35f, 0.1f));
@@ -1016,6 +1163,10 @@ void ALADuckBase::ApplyDyingVisuals()
 		return;
 	}
 	bDyingVisualsApplied = true;
+	if (AffixGem)
+	{
+		AffixGem->SetVisibility(false);
+	}
 	// Sturzart: vorerst fallen alle Kobolde nur nach hinten (die Varianten seitlich, nach vorn, brennend und gefroren sind in LAKoboldRig::EDeath
 	// vorbereitet und lassen sich hier wieder einschalten)
 	DeathKindByte = uint8(LAKoboldRig::EDeath::Back);
@@ -1078,7 +1229,7 @@ void ALADuckBase::OnRep_Look()
 
 void ALADuckBase::ApplyLook()
 {
-	BodyBaseScale = MeshBaseScale * BodyScale;
+	BodyBaseScale = MeshBaseScale * BodyScale * ((Affixes & LAAffix::Armored) ? LAAffix::ScaleBonus : 1.f);
 	if (PopAge < 0.f && ShrinkAge < 0.f)
 	{
 		BodyMesh->SetRelativeScale3D(BodyBaseScale);
@@ -1087,9 +1238,10 @@ void ALADuckBase::ApplyLook()
 	{
 		if (Tint)
 		{
-			Tint->SetVectorParameterValue(TEXT("Color"), BodyTint);
+			Tint->SetVectorParameterValue(TEXT("Color"), Affixes != 0 ? FMath::Lerp(BodyTint, LAAffix::MixedColor(Affixes), 0.4f) : BodyTint);
 		}
 	}
+	UpdateAffixGem();
 
 	// Trefferzonen wachsen mit der Art: Kapsel und Kopfzone sitzen am Modell, nicht an festen MaÃŸen
 	// Sehr groÃŸe Arten (Boss) behalten eine schmalere Kapsel: sonst passen sie nicht durch Tore und Wege und bleiben stecken
@@ -1099,6 +1251,44 @@ void ALADuckBase::ApplyLook()
 	if (BodyMesh->GetStaticMesh() && !bDyingVisualsApplied)
 	{
 		BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+	}
+}
+
+void ALADuckBase::UpdateAffixGem()
+{
+	if (Affixes == 0 || bDyingVisualsApplied)
+	{
+		if (AffixGem)
+		{
+			AffixGem->SetVisibility(false);
+		}
+		return;
+	}
+	if (!AffixGem)
+	{
+		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+		if (!Sphere)
+		{
+			return;
+		}
+		AffixGem = NewObject<UStaticMeshComponent>(this, TEXT("AffixGem"));
+		AffixGem->SetupAttachment(GetCapsuleComponent());
+		AffixGem->SetStaticMesh(Sphere);
+		AffixGem->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		AffixGem->SetCanEverAffectNavigation(false);
+		AffixGem->SetCastShadow(false);
+		AffixGem->SetRelativeScale3D(FVector(0.16f));
+		AffixGem->RegisterComponent();
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_Quiet | LOAD_NoWarn))
+		{
+			AffixGem->SetMaterial(0, UMaterialInstanceDynamic::Create(Base, AffixGem));
+		}
+	}
+	AffixGem->SetVisibility(true);
+	AffixGem->SetRelativeLocation(FVector(0.f, 0.f, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + 34.f));
+	if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(AffixGem->GetMaterial(0)))
+	{
+		Mid->SetVectorParameterValue(TEXT("Color"), LAAffix::MixedColor(Affixes) * 1.1f);
 	}
 }
 
@@ -1336,6 +1526,10 @@ void ALADuckBase::DropLoot()
 bool ALADuckBase::IsShootable() const
 {
 	// Solange der Kobold noch in seiner Burg steht, ist er geschÃ¼tzt
+	if (bDigging)
+	{
+		return false;   // unter der Erde
+	}
 	const FVector Location = GetActorLocation();
 	return !LALayout::InEnemyFort(Location.X, Location.Y);
 }

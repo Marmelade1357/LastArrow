@@ -163,6 +163,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<ULARunPlan> Plan;
 	UPROPERTY(Transient) TObjectPtr<ULARunPlan> BasePlan;   // Plan ohne die angehängten Kapitel
 	bool bEndless = false;
+	/** Gebiet, in dem der Lauf begann, und die Pläne der Gebiete (nur im echten Spiel gefüllt): nach jedem Boss wechselt das Gebiet. */
+	ELAArea StartArea = ELAArea::Forest;
+	UPROPERTY(Transient) TMap<ELAArea, TObjectPtr<ULARunPlan>> AreaPlans;
+	/** Erster Schritt jedes Kapitels im Plan (Index = Kapitel, 0 = erstes). */
+	TArray<int32> ChapterFirst;
+	/** Setzt Gebiet und Optik für das Kapitel (0 = erstes). */
+	void ApplyChapterArea(int32 ChapterIndex);
 	int32 Stage = 0;
 	int32 Chapter = 0;
 	UPROPERTY(Transient) TObjectPtr<ULALootPool> Pool;
@@ -189,6 +196,7 @@ private:
 
 	// Karten
 	FRandomStream Rng;
+	FRandomStream AffixRng;   // würfelt die Eigenschaften der Kobolde
 	TArray<int32> RecentKeys;
 	int32 RollsSinceRare = 0;
 	float QuickWait = 0.f;

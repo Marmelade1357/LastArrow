@@ -163,6 +163,23 @@ float ULAMetaSubsystem::ResolveStat(ELAStat Stat, float Base) const
 	return LAStats::Resolve(Base, Mods, Stat);
 }
 
+bool ULAMetaSubsystem::RecordRun(int32 Chapter, int32 Waves, int32 Kills)
+{
+	if (!Save)
+	{
+		return false;
+	}
+	const bool bRecord = Chapter > Save->BestChapter || (Chapter == Save->BestChapter && Waves > Save->BestWaves);
+	if (bRecord)
+	{
+		Save->BestChapter = Chapter;
+		Save->BestWaves = Waves;
+	}
+	Save->BestKills = FMath::Max(Save->BestKills, Kills);
+	Persist();
+	return bRecord;
+}
+
 int32 ULAMetaSubsystem::AwardRun(int32 StepsCompleted, int32 Kills, bool bWon)
 {
 	if (!Save)

@@ -12,7 +12,13 @@ namespace LAChapter
 {
 	/** Burgstufe nach dem Kapitel (0 = Anfang, danach höchstens LALayout::MaxStage). */
 	inline int32 StageAfter(int32 Chapter) { return FMath::Clamp(Chapter, 0, LALayout::MaxStage); }
-	inline float HealthFactor(int32 Chapter) { return FMath::Pow(1.45f, float(FMath::Max(Chapter, 0))); }
+	/** Lebenspunkte: bis Kapitel 4 schnell (1,45 je Kapitel), danach nur noch 1,2 je Kapitel; die Härte kommt dann aus Menge und Eigenschaften. */
+	inline float HealthFactor(int32 Chapter)
+	{
+		const int32 C = FMath::Max(Chapter, 0);
+		const int32 Early = FMath::Min(C, 3);
+		return FMath::Pow(1.45f, float(Early)) * FMath::Pow(1.2f, float(C - Early));
+	}
 	inline float GoldFactor(int32 Chapter) { return FMath::Pow(1.22f, float(FMath::Max(Chapter, 0))); }
 	inline int32 ScaleCount(int32 Count, int32 Chapter) { return FMath::Max(1, FMath::CeilToInt(float(Count) * (1.f + 0.6f * float(FMath::Max(Chapter, 0))))); }
 	inline int32 MaxAliveFor(int32 BaseMaxAlive, int32 Chapter) { return BaseMaxAlive + 9 * FMath::Max(Chapter, 0); }
@@ -23,18 +29,22 @@ namespace LAChapter
 	 * Die Schritte des Kapitels Chapter (>= 1): eine Belohnung zum Auftakt, dann alle Schritte des Grundplans, größer und zäher. Neue Wege
 	 * bekommen in jedem Kampfschritt eine eigene Gruppe, damit sie vom ersten Tag an benutzt werden.
 	 */
-	inline TArray<FLARunStep> Build(const TArray<FLARunStep>& Base, int32 Chapter)
+	inline TArray<FLARunStep> Build(const TArray<FLARunStep>& Base, int32 Chapter, const FString& AreaName = FString())
 	{
 		TArray<FLARunStep> Out;
 		const int32 Stage = StageAfter(Chapter);
 		FLARunStep Opener;
 		Opener.Type = ELARunStepType::Reward;
-		Opener.Title = FText::FromString(FString::Printf(TEXT("Das Fort ist gefallen – Burgstufe %d"), Chapter + 1));
+		Opener.Title = FText::FromString(AreaName.IsEmpty()
+			? FString::Printf(TEXT("Das Fort ist gefallen – Burgstufe %d"), Chapter + 1)
+			: FString::Printf(TEXT("Das Fort ist gefallen – neues Gebiet: %s"), *AreaName));
+		Opener.Chapter = Chapter;
 		Opener.OfferCount = 4;
 		Out.Add(Opener);
 		for (const FLARunStep& Source : Base)
 		{
 			FLARunStep Step = Source;
+			Step.Chapter = Chapter;
 			const bool bFight = Step.Type == ELARunStepType::Wave || Step.Type == ELARunStepType::Elite || Step.Type == ELARunStepType::Boss;
 			if (bFight)
 			{

@@ -1,5 +1,6 @@
 #include "Run/LARunDirector.h"
 #include "Arrows/LAArrowDefinition.h"
+#include "Enemies/LAAffix.h"
 #include "Arrows/LALoadoutComponent.h"
 #include "Arrows/LAUpgradeDefinition.h"
 #include "Castle/LAGoldMine.h"
@@ -122,6 +123,23 @@ void ALARunDirector::StartFromMenu(ELAArea Area)
 		State->SetArea(Area);
 	}
 	bAwaitingMenu = false;
+	StartArea = Area;
+	{
+		// Pläne aller Gebiete für den Gebietswechsel nach dem Boss (fehlt einer, bleibt das Gebiet dabei)
+		AreaPlans.Reset();
+		ULARunPlan* ForestPlan = PlanAsset.LoadSynchronous();
+		ULARunPlan* SwampPlan = TSoftObjectPtr<ULARunPlan>(FSoftObjectPath(LAArea::PlanPath(ELAArea::Swamp))).LoadSynchronous();
+		if (ForestPlan && SwampPlan)
+		{
+			// Frostland und Aschland haben eigene Pläne mit eigenen Bossen; fehlen sie, springt der Plan des Waldes beziehungsweise des Sumpfes ein
+			ULARunPlan* FrostPlan = TSoftObjectPtr<ULARunPlan>(FSoftObjectPath(LAArea::PlanPath(ELAArea::Frost))).LoadSynchronous();
+			ULARunPlan* EmberPlan = TSoftObjectPtr<ULARunPlan>(FSoftObjectPath(LAArea::PlanPath(ELAArea::Ember))).LoadSynchronous();
+			AreaPlans.Add(ELAArea::Forest, ForestPlan);
+			AreaPlans.Add(ELAArea::Frost, FrostPlan ? FrostPlan : ForestPlan);
+			AreaPlans.Add(ELAArea::Swamp, SwampPlan);
+			AreaPlans.Add(ELAArea::Ember, EmberPlan ? EmberPlan : SwampPlan);
+		}
+	}
 	if (Area != ELAArea::Forest)
 	{
 		// Anderes Gebiet: dessen Wellenplan; fehlt er, bleibt der Standardplan
@@ -155,6 +173,7 @@ void ALARunDirector::StartRun(ULARunPlan* InPlan, ULALootPool* InPool, bool bInE
 	Plan = bEndless ? DuplicateObject<ULARunPlan>(InPlan, this) : InPlan;
 	Stage = 0;
 	Chapter = 0;
+	ChapterFirst = { 0 };
 	Pool = InPool;
 	bStarted = true;
 
@@ -184,6 +203,7 @@ void ALARunDirector::StartRun(ULARunPlan* InPlan, ULALootPool* InPool, bool bInE
 		HardDepthBoost = BalanceData->HardRewardDepthBoost;
 	}
 	Rng.Initialize(FMath::Rand());
+	AffixRng.Initialize(FMath::Rand());
 
 	// Wege einmal einsammeln und ordnen (Mitte, Süd, Nord, Süd außen, ...), damit Lane-Nummern im Plan stabil sind
 	CollectLanes();
@@ -426,14 +446,37 @@ bool ALARunDirector::TryAppendChapter()
 	}
 	++Chapter;
 	ExpandCastle(LAChapter::StageAfter(Chapter));
-	Plan->Steps.Append(LAChapter::Build(BasePlan->Steps, Chapter));
+	// Nach jedem Boss ein anderes Gebiet: dessen Plan, dessen Optik, dessen Licht
+	const ELAArea NewArea = AreaPlans.Num() > 0 ? LAArea::InChapter(StartArea, Chapter) : StartArea;
+	const ULARunPlan* Source = AreaPlans.Num() > 0 && AreaPlans.Contains(NewArea) ? AreaPlans[NewArea].Get() : BasePlan.Get();
+	ChapterFirst.SetNum(Chapter + 1);
+	ChapterFirst[Chapter] = Plan->Steps.Num();
+	Plan->Steps.Append(LAChapter::Build(Source->Steps, Chapter, AreaPlans.Num() > 0 ? FString(LAArea::Name(NewArea)) : FString()));
 	Plan->MaxAlive = LAChapter::MaxAliveFor(BasePlan->MaxAlive, Chapter);
+	ApplyChapterArea(Chapter);
 	if (ALAGameState* State = GetWorld()->GetGameState<ALAGameState>())
 	{
 		State->SetStage(Stage, Chapter);
 	}
 	UE_LOG(LogLastArrow, Log, TEXT("Kapitel %d beginnt: Burgstufe %d, %d Schritte"), Chapter + 1, Stage, Plan->Steps.Num());
 	return true;
+}
+
+void ALARunDirector::ApplyChapterArea(int32 ChapterIndex)
+{
+	if (AreaPlans.Num() == 0)
+	{
+		return;
+	}
+	if (ALAGameState* State = GetWorld()->GetGameState<ALAGameState>())
+	{
+		const ELAArea NewArea = LAArea::InChapter(StartArea, ChapterIndex);
+		if (State->GetArea() != NewArea)
+		{
+			State->SetArea(NewArea);
+			UE_LOG(LogLastArrow, Log, TEXT("Neues Gebiet: %s (Kapitel %d)"), LAArea::Name(NewArea), ChapterIndex + 1);
+		}
+	}
 }
 
 bool ALARunDirector::JumpToChapter(int32 ChapterNumber, int32 AbsoluteStep)
@@ -461,7 +504,8 @@ bool ALARunDirector::JumpToChapter(int32 ChapterNumber, int32 AbsoluteStep)
 	{
 	}
 	const int32 Base = BasePlan->Steps.Num();
-	const int32 First = Target <= 0 ? 0 : Base + (Target - 1) * (Base + 1);
+	const int32 First = Target <= 0 ? 0 : (ChapterFirst.IsValidIndex(Target) ? ChapterFirst[Target] : Base + (Target - 1) * (Base + 1));
+	ApplyChapterArea(Target);
 	const int32 Wanted = AbsoluteStep != INDEX_NONE ? AbsoluteStep : First;
 	StepIndex = FMath::Clamp(Wanted, 0, Plan->Steps.Num() - 1) - 1;
 	UE_LOG(LogLastArrow, Log, TEXT("Sprung zu Kapitel %d (Schritt %d)"), Target + 1, First);
@@ -526,7 +570,10 @@ bool ALARunDirector::ResumeRun(const ULARunSave* Save, ULALoadoutComponent* Load
 	{
 		return false;
 	}
-	StartFromMenu(LAArea::FromIndex(Save->Area));
+	// Das gespeicherte Gebiet ist das des gespeicherten Kapitels: daraus folgt das Gebiet, in dem der Lauf begann
+	const int32 N = int32(ELAArea::Count);
+	const int32 StartIndex = ((Save->Area - (FMath::Max(Save->Chapter, 1) - 1)) % N + N) % N;
+	StartFromMenu(LAArea::FromIndex(StartIndex));
 	if (!bStarted || !Vault)
 	{
 		return false;
@@ -1182,6 +1229,21 @@ void ALARunDirector::TickWave(float DeltaSeconds)
 		if (Group && Group->Type && Lane)
 		{
 			ALADuckBase* Spawned = ALADuckBase::SpawnDuck(GetWorld(), Group->Type, Lane, Step.HealthMultiplier * WaveHealthFactor * (BalanceData ? BalanceData->EnemyHealthScale : 1.f));
+			if (Spawned && bEndless)
+			{
+				const int32 Rank = Group->Type->Rank;
+				const uint8 Rolled = LAAffix::Roll(Step.Chapter, Rank, AffixRng);
+				Spawned->ApplyAffixes(Rolled);
+				if (Rolled != 0)
+				{
+					FString Names;
+					for (int32 Bit = 0; Bit < LAAffix::Count; ++Bit)
+					{
+						Names += (Rolled >> Bit) & 1 ? FString(LAAffix::Name(uint8(1 << Bit))) + TEXT(" ") : FString();
+					}
+					UE_LOG(LogLastArrow, Display, TEXT("BALANCE Eigenschaften: %s (%s) Kapitel %d: %s"), *Spawned->GetName(), Group->Type->DisplayName.IsEmpty() ? *Group->Type->GetName() : *Group->Type->DisplayName.ToString(), Step.Chapter + 1, *Names);
+				}
+			}
 			if (Spawned && Group->bAirborne && bEndless)
 			{
 				ALACarrierBird::Deliver(GetWorld(), Spawned, Lane);   // ein Vogel trägt ihn über das Feld bis vors Tor

@@ -74,6 +74,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "0.5")) float TowerFreezeInterval = 6.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "0.5")) float TowerFreezeDuration = 9.f;
 
+	/** Beschwörer: ruft alle SummonInterval Sekunden SummonCount Kobolde der Art SummonType herbei (höchstens SummonLimit insgesamt), sobald er im Feld steht. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits") TObjectPtr<ULADuckTypeData> SummonType;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "0")) float SummonInterval = 0.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "1")) int32 SummonCount = 2;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "1")) int32 SummonLimit = 6;
+	/** Tunnelgräber: gräbt sich DigStartDistance (cm) vor dem geschlossenen Tor ein (unsichtbar, nicht zu treffen) und taucht nach DigTime Sekunden hinter dem Tor auf; 0 = kann es nicht. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "0")) float DigStartDistance = 0.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Traits", meta = (ClampMin = "0.5")) float DigTime = 3.f;
+
 	/** Ab diesem Abstand zum Ziel (Tor oder Kammer) stürmt die Ente los; 0 = nie. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stats", meta = (ClampMin = "0")) float RushDistance = 0.f;
 };

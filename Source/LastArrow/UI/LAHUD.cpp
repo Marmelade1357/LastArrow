@@ -50,6 +50,8 @@
 #include "Weapons/LABowTypes.h"
 #include "Weapons/LABallisticsMath.h"
 #include "Enemies/LADuckBase.h"
+#include "Enemies/LAEnemyLane.h"
+#include "Data/LADuckTypeData.h"
 #include "GameFramework/PlayerController.h"
 
 void ALAHUD::BeginPlay()
@@ -445,6 +447,79 @@ void ALAHUD::DrawHUD()
 					UE_LOG(LogTemp, Display, TEXT("KnockTest: größte Strecke nach hinten %.0f cm"), MaxShift);
 				}
 			}
+		}
+		// -LAAffixDemo: stellt sechs Kobolde mit je einer Eigenschaft (zuletzt keine) vor die Kamera (Bilder der Eigenschaften)
+		static bool bAffixDemo = false;
+		if (!bAffixDemo && FParse::Param(FCommandLine::Get(), TEXT("LAAffixDemo")) && GetWorld()->GetTimeSeconds() > 8.0)
+		{
+			bAffixDemo = true;
+			const ULADuckTypeData* DemoType = LoadObject<ULADuckTypeData>(nullptr, TEXT("/Game/LastArrow/Data/Ducks/DA_Duck_Standard.DA_Duck_Standard"));
+			for (TActorIterator<ALAEnemyLane> LaneIt(GetWorld()); LaneIt && DemoType; ++LaneIt)
+			{
+				for (int32 i = 0; i < 6; ++i)
+				{
+					if (ALADuckBase* Demo = ALADuckBase::SpawnDuck(GetWorld(), DemoType, *LaneIt, 1.f))
+					{
+						Demo->SetActorLocation(FVector(-7600.0 - 60.0 * (i % 2), -250.0 + 100.0 * i, 120.0));
+						Demo->ApplyAffixes(i < 5 ? uint8(1 << i) : uint8(0));
+					}
+				}
+				break;
+			}
+		}
+		// -LAEnemyDemo[=Art1,Art2,...]: stellt Kobolde (Standard: Tunnelgräber und Beschwörer) vors Tor (Prüfung der Verhalten, Bilder)
+		static bool bEnemyDemo = false;
+		if (!bEnemyDemo && FString(FCommandLine::Get()).Contains(TEXT("LAEnemyDemo")) && GetWorld()->GetTimeSeconds() > 8.0)
+		{
+			bEnemyDemo = true;
+			FString Names = TEXT("Digger,Summoner");
+			FParse::Value(FCommandLine::Get(), TEXT("LAEnemyDemo="), Names);
+			TArray<FString> Parts;
+			Names.ParseIntoArray(Parts, TEXT(","));
+			for (TActorIterator<ALAEnemyLane> LaneIt(GetWorld()); LaneIt; ++LaneIt)
+			{
+				ALAEnemyLane* DemoLane = *LaneIt;
+				if (!DemoLane->IsGateBlocking())
+				{
+					continue;
+				}
+				const float Gate = DemoLane->GetGateAttackDistance();
+				UE_LOG(LogTemp, Display, TEXT("EnemyDemo: Weg %s, Tor bei %.0f, Länge %.0f"), *DemoLane->GetName(), Gate, DemoLane->GetLength());
+				for (int32 i = 0; i < Parts.Num(); ++i)
+				{
+					const FString Asset = FString::Printf(TEXT("DA_Duck_%s"), *Parts[i]);
+					const ULADuckTypeData* DemoType = LoadObject<ULADuckTypeData>(nullptr, *FString::Printf(TEXT("/Game/LastArrow/Data/Ducks/%s.%s"), *Asset, *Asset));
+					if (!DemoType)
+					{
+						continue;
+					}
+					const float At = Gate - 900.f - 220.f * float(i);
+					const FVector Where = DemoLane->GetLocationAtDistance(At) + FVector(0.0, 0.0, 120.0);
+					ALADuckBase::SpawnDuck(GetWorld(), DemoType, DemoLane, 1.f, &Where, At);
+				}
+				break;
+			}
+		}
+		// -LAFailDemo: zerstört nach 10 s das Herz (Bild des Endbildschirms mit Bestleistung)
+		static bool bFailDemo = false;
+		if (!bFailDemo && FParse::Param(FCommandLine::Get(), TEXT("LAFailDemo")) && GetWorld()->GetTimeSeconds() > 10.0)
+		{
+			bFailDemo = true;
+			if (const ALAGameState* DemoState = GetWorld()->GetGameState<ALAGameState>())
+			{
+				if (ALATreasureVault* DemoVault = const_cast<ALATreasureVault*>(DemoState->GetVault()))
+				{
+					DemoVault->DamageHeart(99999.f);
+				}
+			}
+		}
+		// -LAJumpChapter=N: springt nach 6,5 s in Kapitel N (Gebietswechsel und Eigenschaften ansehen)
+		static bool bChapterJumped = false;
+		int32 JumpChapter = 0;
+		if (!bChapterJumped && FParse::Value(FCommandLine::Get(), TEXT("LAJumpChapter="), JumpChapter) && GetWorld()->GetTimeSeconds() > 6.5)
+		{
+			bChapterJumped = true;
+			PlayerOwner->ConsoleCommand(FString::Printf(TEXT("LAChapter %d"), JumpChapter));
 		}
 		// -LAMineDemo: kauft eine Goldmine (Bilder von der Mine)
 		static bool bMineBought = false;
