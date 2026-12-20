@@ -50,6 +50,8 @@
 #include "Weapons/LABowTypes.h"
 #include "Weapons/LABallisticsMath.h"
 #include "Enemies/LADuckBase.h"
+#include "Enemies/LAEnemyRegistry.h"
+#include "Enemies/LAAffix.h"
 #include "Enemies/LAEnemyLane.h"
 #include "Data/LADuckTypeData.h"
 #include "GameFramework/PlayerController.h"
@@ -229,7 +231,8 @@ void ALAHUD::DrawHUD()
 		}
 		if (!CommandScreen)
 		{
-			DrawRunStatus();   // im Turmkommando nicht: Banner und Fortschrittsbalken lägen quer über der Karte
+			DrawRunStatus();
+			DrawAffixLabels();   // im Turmkommando nicht: Banner und Fortschrittsbalken lägen quer über der Karte
 		}
 #if !UE_BUILD_SHIPPING
 		// Entwicklung: -LAShopOpen öffnet das Händlerfenster gleich (für Bildschirmfotos)
@@ -722,6 +725,55 @@ void ALAHUD::HandleGoldChanged(int32 NewGold, int32 Delta)
 	GoldFlashDelta = Delta;
 }
 
+void ALAHUD::DrawAffixLabels()
+{
+	ULAEnemyRegistry* Registry = GetWorld() ? GetWorld()->GetSubsystem<ULAEnemyRegistry>() : nullptr;
+	const APlayerController* PC = GetOwningPlayerController();
+	if (!Registry || !PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
+	const FVector CamDir = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	int32 Drawn = 0;
+	for (const ALADuckBase* Duck : Registry->GetDucks())
+	{
+		if (!Duck || Duck->GetAffixes() == 0 || Duck->IsDying() || Duck->IsHidden() || Drawn >= 30)
+		{
+			continue;
+		}
+		const FVector Head = Duck->GetActorLocation() + FVector(0.0, 0.0, 190.0 * Duck->GetBodyScale() + 60.0);
+		const FVector ToDuck = Head - CamLoc;
+		const double Distance = ToDuck.Size();
+		if (Distance > 4500.0 || FVector::DotProduct(ToDuck.GetSafeNormal(), CamDir) < 0.3)
+		{
+			continue;
+		}
+		FString Text;
+		for (int32 Bit = 0; Bit < LAAffix::Count; ++Bit)
+		{
+			if (Duck->HasAffix(uint8(1 << Bit)))
+			{
+				Text += (Text.IsEmpty() ? TEXT("") : TEXT(" · ")) + FString(LAAffix::Name(uint8(1 << Bit)));
+			}
+		}
+		const FVector Screen = Project(Head);
+		if (Screen.Z <= 0.f)
+		{
+			continue;
+		}
+		float TW = 0.f;
+		float TH = 0.f;
+		const float Scale = FMath::Clamp(1.5f - float(Distance) / 4500.f, 0.8f, 1.5f);
+		GetTextSize(Text, TW, TH, GEngine->GetMediumFont(), Scale);
+		FLinearColor Color = LAAffix::MixedColor(Duck->GetAffixes());
+		Color.A = FMath::Clamp(1.6f - float(Distance) / 3500.f, 0.6f, 1.f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f * Color.A), Screen.X - TW * 0.5f - 6.f, Screen.Y - TH - 2.f, TW + 12.f, TH + 4.f);
+		DrawText(Text, Color, Screen.X - TW * 0.5f, Screen.Y - TH, GEngine->GetMediumFont(), Scale);
+		++Drawn;
+	}
+}
+
 void ALAHUD::DrawRunStatus()
 {
 	const ALAGameState* State = GetWorld()->GetGameState<ALAGameState>();
@@ -745,17 +797,26 @@ void ALAHUD::DrawRunStatus()
 		WaveTotal = FMath::Max(WaveTotal, State->GetEnemiesRemaining());
 	}
 	// Burg ausgebaut: großes goldenes Banner, damit der Sprung (neue Tore, neue Wege) nicht untergeht
-	if (State->GetStage() > SeenStage)
+	if (State->GetStage() > SeenStage || State->GetChapter() > SeenChapter)
 	{
+		bStageBannerPending = true;
+	}
+	// Nach dem Boss kommt zuerst die Kartenwahl: das Banner erscheint erst, wenn die Vorbereitung oder die Welle beginnt
+	if (bStageBannerPending && (State->GetRunPhase() == ELARunPhase::Prep || State->GetRunPhase() == ELARunPhase::Wave))
+	{
+		bStageBannerPending = false;
 		StageBannerStart = GetWorld()->GetTimeSeconds();
 	}
 	SeenStage = State->GetStage();
+	SeenChapter = State->GetChapter();
 	const float StageAge = GetWorld()->GetTimeSeconds() - StageBannerStart;
 	if (StageAge >= 0.f && StageAge < 7.f)
 	{
 		const float Alpha = FMath::Min(StageAge / 0.5f, 1.f) * (1.f - FMath::Clamp((StageAge - 6.f) / 1.f, 0.f, 1.f));
 		const FString Head = TEXT("DAS FORT IST GEFALLEN");
-		const FString Sub = FString::Printf(TEXT("Deine Burg wächst: Stufe %d, %d Tore. Mehr Gegner, mehr Gold."), State->GetStage() + 1, LALayout::LaneCountForStage(State->GetStage()));
+		const FString Sub = State->GetChapter() > 0
+			? FString::Printf(TEXT("Neues Gebiet: %s. %s  Burg Stufe %d, %d Tore."), LAArea::Name(State->GetArea()), LAArea::Description(State->GetArea()), State->GetStage() + 1, LALayout::LaneCountForStage(State->GetStage()))
+			: FString::Printf(TEXT("Deine Burg wächst: Stufe %d, %d Tore. Mehr Gegner, mehr Gold."), State->GetStage() + 1, LALayout::LaneCountForStage(State->GetStage()));
 		float HW = 0.f;
 		float HH = 0.f;
 		GetTextSize(Head, HW, HH, GEngine->GetLargeFont(), 3.0f);

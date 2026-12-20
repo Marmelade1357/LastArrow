@@ -98,8 +98,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class ULARouteWidget> RouteScreen;
 	// Wellen-Titel und Gegnerbalken (nur Anzeige)
 	int32 BannerStep = -1;
+	int32 SeenChapter = 0;         // Kapitel, für das Banner beim Gebietswechsel
 	int32 SeenStage = 0;           // Burgstufe, für das Banner beim Ausbau
 	float StageBannerStart = -100.f;
+	bool bStageBannerPending = false;   // Banner wartet, bis die Kartenwahl nach dem Boss vorbei ist
+	/** Namen der Eigenschaften über den Köpfen der Kobolde (Flink, Gepanzert, ...). */
+	void DrawAffixLabels();
 	bool bBannerWasWave = false;
 	float BannerStart = -100.f;
 	int32 WaveTotal = 0;

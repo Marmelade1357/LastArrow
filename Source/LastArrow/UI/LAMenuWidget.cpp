@@ -305,8 +305,14 @@ TSharedRef<SWidget> ULAMenuWidget::BuildTutorial()
 			"Healer: heilt andere Kobolde, schalte ihn zuerst aus.\n"
 			"Thief: stiehlt Gold und rennt davon.\n"
 			"Explosive: explodiert an Toren und Türmen.\n"
-			"King: ein Boss mit viel Leben; danach wächst deine Burg.\n"
+			"King: ein Boss mit viel Leben; danach wächst deine Burg und das Gebiet wechselt.\n"
+			"Beschwörer: ruft Verstärkung, schalte ihn früh aus.\n"
+			"Tunnelgräber: gräbt sich vor dem Tor ein und taucht dahinter wieder auf; sei im Burghof bereit.\n"
 			"Träger-Vögel tragen Kobolde über die Mauer. Schießt du den Vogel ab, stürzt der Kobold ab."));
+	Add(TEXT("Gebiete und Eigenschaften"),
+		TEXT("Nach jedem Boss wächst die Burg und das Gebiet wechselt: Wald, Sumpf, Frostland, Aschland, dann wieder von vorn. Jedes Gebiet hat eigene Kobolde und einen eigenen Boss.\n"
+			"Ab dem zweiten Kapitel tragen manche Kobolde Eigenschaften, ihr Name steht über dem Kopf: Flink (schneller), Gepanzert (Körpertreffer richten weniger an, Kopftreffer fast voll), Zäh (heilt sich), Explosiv (beschädigt beim Tod Tore und Mauern), Behütet (heilt Kobolde in der Nähe). Sie geben mehr Gold.\n"
+			"Im Turmkommando kannst du Gold in die Burg stecken: Herz heilen, Herz ausbauen und Tore verstärken."));
 	Add(TEXT("Tipps"),
 		TEXT("Kopfschüsse machen mehr Schaden. Feuer-, Eis- und Sprengpfeile haben besondere Wirkungen. Steckst du irgendwo fest, halte im Pausenmenü „Festgesessen?“ 5 Sekunden gedrückt: Das Spiel setzt dich dann zum Startpunkt zurück."));
 	return SNew(SBorder)
@@ -482,6 +488,17 @@ TSharedRef<SWidget> ULAMenuWidget::BuildMenu()
 	const bool bHost = GetWorld() && GetWorld()->GetNetMode() != NM_Client;
 	const ULARunSave* Saved = ULARunSave::LoadSaved();
 	const bool bHasSave = Saved != nullptr;
+	FString BestLine;
+	if (const ULAMetaSubsystem* BestMeta = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULAMetaSubsystem>() : nullptr)
+	{
+		if (const ULAMetaSave* BestSave = BestMeta->GetSave())
+		{
+			if (BestSave->BestChapter > 0)
+			{
+				BestLine = FString::Printf(TEXT("Bestleistung: Kapitel %d, Welle %d   |   meiste Abschüsse: %d"), BestSave->BestChapter, BestSave->BestWaves, BestSave->BestKills);
+			}
+		}
+	}
 	const FString ResumeLabel = Saved ? FString::Printf(TEXT("Run fortsetzen (Kapitel %d, Welle %d)"), Saved->Chapter, Saved->Wave) : FString(TEXT("Run fortsetzen (kein Speicherstand)"));
 	return SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
@@ -494,7 +511,8 @@ TSharedRef<SWidget> ULAMenuWidget::BuildMenu()
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 4.f)[ Text(TEXT("LAST ARROW"), 44, FLinearColor(1.f, 0.85f, 0.25f), true) ]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 36.f)[ Text(TEXT("Verteidige das Schloss gegen die Kobolde"), 16, FLinearColor(0.85f, 0.85f, 0.95f)) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, BestLine.IsEmpty() ? 36.f : 6.f)[ Text(TEXT("Verteidige das Schloss gegen die Kobolde"), 16, FLinearColor(0.85f, 0.85f, 0.95f)) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 30.f)[ Text(*BestLine, 15, FLinearColor(1.f, 0.85f, 0.3f)) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)[ Button(TEXT("Spiel starten"), [this]() { ShowAreas(); }, GoodColor, 24, bHost) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)[ Button(ResumeLabel, [this]()
 				{
